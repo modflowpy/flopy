@@ -24,7 +24,7 @@ class Modflow{{ title }}(MFPackage):
     loading_package : bool, default False
         Do not set this parameter. It is intended for debugging and internal
         processing purposes only.
-{{ macros.docstrings(dfn|variables)|indent(4, first=true) }}
+{{ macros.docstrings(dfn|variables, skip=name|skip_init)|indent(4, first=true) }}
     filename : str or PathLike, optional
         Name or path of file where this package is stored.
     pname : str, optional

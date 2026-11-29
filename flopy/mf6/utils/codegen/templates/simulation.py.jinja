@@ -42,7 +42,7 @@ class MF{{ title }}(MFSimulationBase):
         both off.
     use_pandas: bool, default True
         Load/save data using pandas dataframes (for supported data).
-{{ macros.docstrings(dfn|variables)|indent(4, first=true) }}
+{{ macros.docstrings(dfn|variables, skip=name|skip_init)|indent(4, first=true) }}
 
     """
 
