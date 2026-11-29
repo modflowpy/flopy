@@ -1694,8 +1694,6 @@ class MFTransientArray(MFArray, MFTransient):
         data contained in the simulation
     structure : MFDataStructure
         describes the structure of the data
-    data : list or ndarray
-        actual data
     enable : bool
         enable/disable the array
     path : tuple
