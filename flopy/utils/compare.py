@@ -1189,9 +1189,6 @@ def compare_stages(
         namefile path for base model
     namefile2 : str or PathLike, optional
         namefile path for comparison model
-    precision : str
-        precision for binary head file ("auto", "single", or "double")
-        default is "auto"
     htol : float
         maximum allowed stage difference (default is 0.001)
     outfile : str or PathLike, optional
