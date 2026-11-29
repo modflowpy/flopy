@@ -477,14 +477,6 @@ class Util3d(DataInterface):
         external flag is not set and the value is a simple scalar,
         then locat must be explicitly passed as it is the unit number
         to read the array from
-    ext_filename : string
-        the external filename to write the array representation to
-        (optional) (the default is None) .
-        If type(value) is a string and is an accessible filename, the
-        ext_filename is reset to value.
-    bin : bool
-        flag to control writing external arrays as binary (optional)
-        (the default is False)
 
     Attributes
     ----------
