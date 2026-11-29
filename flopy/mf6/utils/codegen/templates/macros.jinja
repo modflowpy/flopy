@@ -6,8 +6,8 @@
 {% endfor %}
 {% endmacro %}
 
-{% macro docstrings(vars, recurse=true) %}
-{% for var in vars.values() recursive %}
+{% macro docstrings(vars, recurse=true, skip=[]) %}
+{% for var in vars.items()|rejectattr("0", "in", skip)|map(attribute="1") recursive %}
 {% set v = var|untag %}
 {% set n = v.name|safe_name %}
 {% set children = v|children %}

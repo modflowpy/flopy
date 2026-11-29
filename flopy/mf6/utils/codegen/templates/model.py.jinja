@@ -28,7 +28,7 @@ class Modflow{{ title }}(MFModel):
         Model executable name.
     model_rel_path : str or PathLike, default "." (curdir)
         Relative path of model folder to simulation folder.
-{{ macros.docstrings(dfn|variables)|indent(4, first=true) }}
+{{ macros.docstrings(dfn|variables, skip=name|skip_init)|indent(4, first=true) }}
     **kwargs
         Extra keywords for :class:`flopy.mf6.mfmodel.MFModel`.
 

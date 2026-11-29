@@ -51,25 +51,6 @@ class ModflowGwe(MFModel):
         netcdf structured fileout record.
     nc_filerecord : record
         netcdf filerecord
-    packages : [(ftype, fname, pname)]
-        * ftype : string
-                is the file type, which must be one of the following character values shown in
-                table ref{table:ftype-gwe}. Ftype may be entered in any combination of
-                uppercase and lowercase.
-        * fname : string
-                is the name of the file containing the package input.  The path to the file
-                should be included if the file is not located in the folder where the program
-                was run.
-        * pname : string
-                is the user-defined name for the package. PNAME is restricted to 16 characters.
-                No spaces are allowed in PNAME.  PNAME character values are read and stored by
-                the program for stress packages only.  These names may be useful for labeling
-                purposes when multiple stress packages of the same type are located within a
-                single GWE Model.  If PNAME is specified for a stress package, then PNAME will
-                be used in the flow budget table in the listing file; it will also be used for
-                the text entry in the cell-by-cell budget file.  PNAME is case insensitive and
-                is stored in all upper case letters.
-
 
     **kwargs
         Extra keywords for :class:`flopy.mf6.mfmodel.MFModel`.
