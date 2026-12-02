@@ -141,6 +141,8 @@ AI and large language model (LLM) tools may be used to prepare issues and pull r
 - you have reviewed all generated code, documentation, and tests before asking anyone to review them &mdash; you are responsible for the contribution however it was written; and
 - issues, pull request descriptions, and comments are written by you, using the terminology already established in the code and documentation; AI-generated text is included only as a quotation clearly attributed to the tool.
 
+Reviewing takes maintainer time. We may close pull requests from contributors new to the project that show little effort to learn the codebase and its conventions. A pull request is more likely to be accepted if its author has a background in the area it changes, or shows real effort and a plausible interest in joining the developer community.
+
 Commits on a pull request branch may credit an AI tool with a `Co-Authored-By` trailer, so reviewers can see which commits were generated. Pull requests are squash merged, and the trailer may be removed from the merged commit.
 
 ## <a name="rules"></a> Coding Rules
