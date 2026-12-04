@@ -477,6 +477,9 @@ class Util3d(DataInterface):
         external flag is not set and the value is a simple scalar,
         then locat must be explicitly passed as it is the unit number
         to read the array from
+    array_free_format : bool, optional
+        whether array control records use free format. Defaults to the
+        model's setting.
 
     Attributes
     ----------
