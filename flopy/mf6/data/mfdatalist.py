@@ -1549,6 +1549,8 @@ class MFTransientList(MFList, mfdata.MFTransient, DataListInterface):
     ----------
     sim_data : MFSimulationData
         data contained in the simulation
+    model_or_sim : MFSimulation or MFModel
+        parent model, or if not part of a model, parent simulation
     structure : MFDataStructure
         describes the structure of the data
     enable : bool
@@ -1557,6 +1559,10 @@ class MFTransientList(MFList, mfdata.MFTransient, DataListInterface):
         path in the data dictionary to this MFArray
     dimensions : MFDataDimensions
         dimension information related to the model, package, and array
+    package : MFPackage
+        parent package
+    block : MFBlock
+        parent block
 
     """
 
@@ -2278,6 +2284,8 @@ class MFMultipleList(MFTransientList):
     ----------
     sim_data : MFSimulationData
         data contained in the simulation
+    model_or_sim : MFSimulation or MFModel
+        parent model, or if not part of a model, parent simulation
     structure : MFDataStructure
         describes the structure of the data
     enable : bool
@@ -2286,6 +2294,10 @@ class MFMultipleList(MFTransientList):
         path in the data dictionary to this MFArray
     dimensions : MFDataDimensions
         dimension information related to the model, package, and array
+    package : MFPackage
+        parent package
+    block : MFBlock
+        parent block
 
     """
 

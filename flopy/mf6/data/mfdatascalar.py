@@ -706,6 +706,8 @@ class MFScalarTransient(MFScalar, mfdata.MFTransient):
     ----------
     sim_data : MFSimulationData
         data contained in the simulation
+    model_or_sim : MFSimulation or MFModel
+        parent model, or if not part of a model, parent simulation
     structure : MFDataStructure
         describes the structure of the data
     enable : bool
