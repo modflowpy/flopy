@@ -456,6 +456,16 @@ class Mt3dSft(Package):
         nsfinit : int
             number of simulated stream reaches in the surface-water transport
             process.
+        nper : int, optional
+            number of stress periods. Defaults to the model's nper.
+        ncomp : int, optional
+            number of species to be simulated. Defaults to the model's ncomp.
+        ext_unit_dict : dictionary, optional
+            If the arrays in the file are specified using EXTERNAL,
+            or older style array control records, then `f` should be a file
+            handle.  In this case ext_unit_dict is required, which can be
+            constructed using the function
+            :class:`flopy.utils.mfreadnam.parsenamefile`.
 
         Returns
         -------
