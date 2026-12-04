@@ -701,7 +701,7 @@ class MFList(mfdata.MFMultiDimVar, DataListInterface):
 
     def append_list_as_record(self, record):
         """Appends the list `record` as a single record in this list's
-        recarray.  Assumes "data" has the correct dimensions.
+        recarray.  Assumes "record" has the correct dimensions.
 
         Parameters
         ----------
@@ -2132,7 +2132,7 @@ class MFTransientList(MFList, mfdata.MFTransient, DataListInterface):
 
     def append_list_as_record(self, record, key=0):
         """Appends the list `record` as a single record in this list's recarray
-        at time `key`.  Assumes `data` has the correct dimensions.
+        at time `key`.  Assumes `record` has the correct dimensions.
 
         Parameters
         ----------
