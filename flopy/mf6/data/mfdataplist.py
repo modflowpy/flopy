@@ -918,7 +918,7 @@ class MFPandasList(mfdata.MFMultiDimVar, DataListInterface):
 
     def append_list_as_record(self, record):
         """Appends the list `record` as a single record in this list's
-        dataframe.  Assumes "record" has the correct dimensions.
+        dataframe.  Assumes `record` has the correct dimensions.
 
         Parameters
         ----------
