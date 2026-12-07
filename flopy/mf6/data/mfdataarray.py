@@ -1692,16 +1692,18 @@ class MFTransientArray(MFArray, MFTransient):
     ----------
     sim_data : MFSimulationData
         data contained in the simulation
+    model_or_sim : MFSimulation or MFModel
+        parent model, or if not part of a model, parent simulation
     structure : MFDataStructure
         describes the structure of the data
-    data : list or ndarray
-        actual data
     enable : bool
         enable/disable the array
     path : tuple
         path in the data dictionary to this MFArray
     dimensions : MFDataDimensions
         dimension information related to the model, package, and array
+    block : MFBlock
+        parent block
 
     Examples
     --------
