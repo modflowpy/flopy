@@ -35,7 +35,7 @@ jobs:
           cache-dependency-glob: "**/pyproject.toml"
 
       - name: Install FloPy without optional dependencies
-        run: uv sync --only-group test
+        run: uv sync --no-default-groups --group test
 
       - name: Install other dependencies
         run: |
