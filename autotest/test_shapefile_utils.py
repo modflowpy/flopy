@@ -16,7 +16,7 @@ from .test_export import disu_sim
 from .test_grid import minimal_unstructured_grid_info, minimal_vertex_grid_info
 
 
-@requires_pkg("geopandas")
+@requires_pkg("geopandas", "pyshp", name_map={"pyshp": "shapefile"})
 def test_model_attributes_to_shapefile(example_data_path, function_tmpdir):
     # freyberg mf2005 model
     name = "freyberg"

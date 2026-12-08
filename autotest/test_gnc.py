@@ -243,7 +243,7 @@ def test_get_gridprops_gnc6_requires_ncpl():
 
 
 @requires_exe("gridgen")
-@requires_pkg("shapely", "geopandas")
+@requires_pkg("shapely", "geopandas", "pyshp", name_map={"pyshp": "shapefile"})
 @pytest.mark.parametrize(
     "nlay,level,layers,smoothing",
     [
@@ -346,7 +346,7 @@ def test_get_gnc_connectivity_needs_constant_ncpl():
 
 
 @requires_exe("gridgen")
-@requires_pkg("shapely", "geopandas")
+@requires_pkg("shapely", "geopandas", "pyshp", name_map={"pyshp": "shapefile"})
 def test_get_gnc_inputs_agree(function_tmpdir):
     g = build_gridgen(function_tmpdir)
     expected = gnc_key(g.get_gnc())
@@ -377,7 +377,7 @@ def test_get_gnc_inputs_agree(function_tmpdir):
 
 
 @requires_exe("gridgen")
-@requires_pkg("shapely", "geopandas")
+@requires_pkg("shapely", "geopandas", "pyshp", name_map={"pyshp": "shapefile"})
 def test_get_gridprops_gnc_matches_gridgen(function_tmpdir):
     g = build_gridgen(function_tmpdir, nlay=1)
     iac = g.get_iac()
@@ -401,7 +401,7 @@ def test_get_gridprops_gnc_matches_gridgen(function_tmpdir):
 
 @pytest.mark.slow
 @requires_exe("mf6", "gridgen")
-@requires_pkg("shapely", "geopandas")
+@requires_pkg("shapely", "geopandas", "pyshp", name_map={"pyshp": "shapefile"})
 def test_mf6disv_gnc_padding(function_tmpdir):
     """Repeating a contributing cell must not change the solution"""
     g = build_gridgen(function_tmpdir, nlay=1)
@@ -449,7 +449,7 @@ def test_mf6disv_gnc_padding(function_tmpdir):
 
 @pytest.mark.slow
 @requires_exe("mfusg", "gridgen")
-@requires_pkg("shapely", "geopandas")
+@requires_pkg("shapely", "geopandas", "pyshp", name_map={"pyshp": "shapefile"})
 def test_mfusg_gnc_padding(function_tmpdir):
     """Repeating a contributing cell must not change the solution"""
     g = build_gridgen(function_tmpdir, nlay=1)

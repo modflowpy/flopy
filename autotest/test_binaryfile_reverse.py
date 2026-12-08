@@ -132,7 +132,7 @@ def pytest_generate_tests(metafunc):
 
 
 @requires_exe("mf6")
-@requires_pkg("shapely")
+@requires_pkg("shapely", "pyshp", name_map={"pyshp": "shapefile"})
 def test_reverse(case, make_sim, function_tmpdir):
     sim = make_sim(function_tmpdir)
     gwf = sim.get_model(case.name)

@@ -134,7 +134,7 @@ def test_add_refinement_feature(function_tmpdir, grid_type):
 
 @pytest.mark.slow
 @requires_exe("mf6", "gridgen")
-@requires_pkg("shapely", "geopandas")
+@requires_pkg("shapely", "geopandas", "pyshp", name_map={"pyshp": "shapefile"})
 def test_mf6disv(function_tmpdir):
     from shapely.geometry import Polygon
 
@@ -584,7 +584,7 @@ def test_mfusg(function_tmpdir):
 
 @pytest.mark.slow
 @requires_exe("mfusg", "gridgen")
-@requires_pkg("shapely")
+@requires_pkg("shapely", "pyshp", name_map={"pyshp": "shapefile"})
 def test_gridgen(function_tmpdir):
     # define the base grid and then create a couple levels of nested
     # refinement
@@ -933,7 +933,7 @@ def test_read_qtg_gnc_dat(function_tmpdir, nrec):
 
 
 @requires_exe("gridgen")
-@requires_pkg("shapely", "geopandas")
+@requires_pkg("shapely", "geopandas", "pyshp", name_map={"pyshp": "shapefile"})
 def test_gnc_data(function_tmpdir):
     g = build_gnc_gridgen(function_tmpdir)
     gnc = g.get_gnc()
@@ -972,7 +972,7 @@ def test_gnc_data(function_tmpdir):
 
 
 @requires_exe("gridgen")
-@requires_pkg("shapely", "geopandas")
+@requires_pkg("shapely", "geopandas", "pyshp", name_map={"pyshp": "shapefile"})
 def test_gridprops_gnc6_disv(function_tmpdir):
     g = build_gnc_gridgen(function_tmpdir)
     gnc = g.get_gnc()
@@ -998,7 +998,7 @@ def test_gridprops_gnc6_disv(function_tmpdir):
 
 
 @requires_exe("gridgen")
-@requires_pkg("shapely", "geopandas")
+@requires_pkg("shapely", "geopandas", "pyshp", name_map={"pyshp": "shapefile"})
 def test_gridprops_gnc6_disu(function_tmpdir):
     # refining a single layer gives a different number of nodes per layer
     g = build_gnc_gridgen(function_tmpdir, layers=[0])
@@ -1023,7 +1023,7 @@ def test_gridprops_gnc6_disu(function_tmpdir):
 
 
 @requires_exe("gridgen")
-@requires_pkg("shapely", "geopandas")
+@requires_pkg("shapely", "geopandas", "pyshp", name_map={"pyshp": "shapefile"})
 def test_gridprops_gnc6_invalid(function_tmpdir):
     g = build_gnc_gridgen(function_tmpdir, nlay=1)
 
@@ -1043,7 +1043,7 @@ def test_gridprops_gnc6_invalid(function_tmpdir):
 
 
 @requires_exe("gridgen")
-@requires_pkg("shapely", "geopandas")
+@requires_pkg("shapely", "geopandas", "pyshp", name_map={"pyshp": "shapefile"})
 def test_gridprops_gnc5(function_tmpdir):
     g = build_gnc_gridgen(function_tmpdir, nlay=1)
     gnc = g.get_gnc()
@@ -1072,7 +1072,7 @@ def test_gridprops_gnc5(function_tmpdir):
 
 @pytest.mark.slow
 @requires_exe("mf6", "gridgen")
-@requires_pkg("shapely", "geopandas")
+@requires_pkg("shapely", "geopandas", "pyshp", name_map={"pyshp": "shapefile"})
 def test_mf6disv_gnc(function_tmpdir):
     g = build_gnc_gridgen(function_tmpdir)
     disv_gridprops = g.get_gridprops_disv()
@@ -1121,7 +1121,7 @@ def test_mf6disv_gnc(function_tmpdir):
 
 @pytest.mark.slow
 @requires_exe("mfusg", "gridgen")
-@requires_pkg("shapely", "geopandas")
+@requires_pkg("shapely", "geopandas", "pyshp", name_map={"pyshp": "shapefile"})
 def test_mfusg_gnc(function_tmpdir):
     g = build_gnc_gridgen(function_tmpdir, nlay=1)
     disu_gridprops = g.get_gridprops_disu5()
