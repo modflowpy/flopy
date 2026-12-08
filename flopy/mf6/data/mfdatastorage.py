@@ -2870,12 +2870,9 @@ class DataStorage:
                                 and len(data_item.shape) > 0
                                 and data_item.shape[0] == "ncelldim"
                             ):
-                                # A cellid is a single entry (tuple) in the
-                                # recarray.  Adjust dimensions accordingly.
-                                size = self.data_dimensions.get_cellid_size(
-                                    data_item.name
-                                )
-                                data_item.remove_cellid(resolved_shape, size)
+                                # a cellid is a single entry (tuple) in the
+                                # recarray
+                                resolved_shape = [1]
                         if not data_item.optional or not min_size:
                             for index in range(0, resolved_shape[0]):
                                 if resolved_shape[0] > 1:
