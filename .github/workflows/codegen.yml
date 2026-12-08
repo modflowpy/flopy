@@ -30,7 +30,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Install FloPy
-        run: uv sync --extra test
+        run: uv sync --all-extras
 
       - name: Generate classes
         run: uv run python -m flopy.mf6.utils.generate_classes --ref ${{ matrix.ref }}
