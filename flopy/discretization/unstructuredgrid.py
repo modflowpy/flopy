@@ -1414,8 +1414,9 @@ class UnstructuredGrid(Grid):
             header = split_line()
             while header[0][0] == "#":
                 header = split_line()
-            if not (len(header) == 1 and header[0] == "UNSTRUCTURED") or (
-                len(header) == 2 and header == ["UNSTRUCTURED", "GWF"]
+            if not (
+                (len(header) == 1 and header[0] == "UNSTRUCTURED")
+                or (len(header) == 2 and header == ["UNSTRUCTURED", "GWF"])
             ):
                 raise ValueError("Invalid GSF file, no header")
 
