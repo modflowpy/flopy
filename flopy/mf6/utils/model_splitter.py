@@ -1362,8 +1362,11 @@ class Mf6Splitter:
                 elif key == "ats_perioddata":
                     data = getattr(pak, "ats")
                     if len(data._packages) > 0:
-                        data = data._packages[0].perioddata.array
-                        d[key] = data
+                        ats = data._packages[0]
+                        d[key] = {
+                            "maxats": ats.maxats.get_data(),
+                            "perioddata": ats.perioddata.array,
+                        }
 
                 else:
                     data = getattr(pak, key)
@@ -2633,7 +2636,6 @@ class Mf6Splitter:
         -------
             dict : obs_map
         """
-        # todo: may need to patch changes for boundnames in obs_map["cellid"]
         if "boundname" in recarray.dtype.names:
             for bname in recarray.boundname:
                 for variable in variables:
@@ -3700,6 +3702,10 @@ class Mf6Splitter:
             extension = "gwtgwt"
             exchgcls = modflow.ModflowGwtgwt
             check_multi_model = True
+        elif self._model_type.lower() == "gwe":
+            extension = "gwegwe"
+            exchgcls = modflow.ModflowGwegwe
+            check_multi_model = True
         else:
             raise NotImplementedError()
 
@@ -4132,7 +4138,7 @@ class Mf6Splitter:
             int(i): f"{gwf_base}_{i}" for i in model_labels
         }
 
-        new_sim = self.split_model(array)
+        new_sim = self.split_model(array, sim_ws=sim_ws)
         for mname in model_names[1:]:
             self.switch_models(modelname=mname, remap_nodes=False)
             new_sim = self.split_model(array, sim_ws=sim_ws)

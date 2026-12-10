@@ -2297,3 +2297,311 @@ def test_optimal_mask_force_lak_rebalancing():
             "load balancing ratio is higher than expected, lak remapping "
             "rebalancing adjustments should be checked"
         )
+
+
+@requires_exe("mf6")
+@requires_pkg("pymetis")
+def test_gwe_splitting(function_tmpdir):
+    k1 = 8.64
+    k2 = 0.000864
+    nlay = 1
+    nrow = 10
+    ncol = 20
+    icelltype = 0
+    strt = 1000
+    ss = 1e-3
+    sy1 = 0.01
+    sy2 = 0.10
+    por1 = sy1
+    por2 = sy2
+    strt_temp = 50
+    t_inj = 20
+    al = 0.1
+    ath = 0.01
+    kts1 = 3.0
+    kts2 = 1.4
+    ktw = 0.58
+    cps1 = 1100
+    cps2 = 850
+    cpw = 4180
+    rhow = 1000
+    rhos = 2650
+    lhv = 2500
+    delc = 10
+    delr = 10
+    scheme = "TVD"
+
+    adj_factor = 0.3
+    welq = [
+        0.0,
+        0.0,
+        0.0,
+        -9.6,
+        -19.3,
+        -28.9,
+        -38.6,
+        -48.2,
+        -48.2,
+        -48.2,
+        -48.2,
+        -48.2,
+        -48.2,
+        -38.6,
+        -28.9,
+        -19.3,
+        -9.6,
+        0.0,
+        0.0,
+        0.0,
+        9.6,
+        19.3,
+        28.9,
+        38.6,
+        48.2,
+        48.2,
+        48.2,
+        48.2,
+        48.2,
+        48.2,
+        38.6,
+        28.9,
+        19.3,
+        9.6,
+        0.0,
+        0.0,
+        0.0,
+    ]
+
+    # Model timing
+    #
+    nper = len(welq)
+    perlen = [10] * nper
+    nstp = [1] * nper
+    tsmult = [1.0] * nper
+    unitconv = 86400
+
+    # Solver parameters
+    nouter, ninner = 200, 300
+    hclose, rclose, relax = 1e-7, 1e-3, 0.97
+    transient = {0: True}
+
+    # top, botm, idomain/zns
+    top = np.ones((nrow, ncol))
+    botm = np.zeros((nlay, nrow, ncol))
+    idomain = np.ones(botm.shape, dtype=int)
+    idomain[0:4, :] = 2
+    idomain[-3:, :] = 2
+
+    name = "gwe_test"
+    sim = flopy.mf6.MFSimulation(sim_ws="./temp")
+
+    tdis_recs = list(zip(perlen, nstp, tsmult))
+    tdis = flopy.mf6.ModflowTdis(sim, nper=nper, perioddata=tdis_recs)
+
+    gwfname = f"gwf_{name}"
+    gwf = flopy.mf6.ModflowGwf(
+        sim,
+        modelname=gwfname,
+        save_flows=True,
+    )
+
+    ims = flopy.mf6.ModflowIms(
+        sim,
+        print_option="SUMMARY",
+        complexity="SIMPLE",
+        outer_dvclose=hclose,
+        outer_maximum=nouter,
+        under_relaxation="DBD",
+        inner_maximum=ninner,
+        inner_dvclose=hclose,
+        rcloserecord=rclose,
+        linear_acceleration="BICGSTAB",
+        scaling_method="NONE",
+        reordering_method="NONE",
+        relaxation_factor=relax,
+        filename=f"{gwfname}.ims",
+    )
+    sim.register_ims_package(ims, [gwf.name])
+
+    dis = flopy.mf6.ModflowGwfdis(
+        gwf,
+        nlay=nlay,
+        nrow=nrow,
+        ncol=ncol,
+        delc=delc,
+        delr=delr,
+        top=top,
+        botm=botm,
+        idomain=idomain,
+    )
+
+    hk = np.ones(idomain.shape)
+    hk[idomain == 1] = k1
+    hk[idomain == 2] = k2
+
+    npf = flopy.mf6.ModflowGwfnpf(
+        gwf,
+        icelltype=icelltype,
+        k=hk,
+        save_specific_discharge=True,
+        save_saturation=True,
+    )
+
+    flopy.mf6.ModflowGwfic(gwf, strt=strt)
+
+    sy = np.ones(idomain.shape)
+    sy[idomain == 1] = sy1
+    sy[idomain == 2] = sy2
+
+    flopy.mf6.ModflowGwfsto(gwf, ss=ss, sy=sy, transient=transient)
+
+    wel_spd = {}
+    for per, q in enumerate(welq):
+        recs = []
+        if q > 0.0:
+            q_temp = t_inj
+        else:
+            q_temp = 0.0
+
+        q_adj = q * adj_factor
+        for i in range(4, 7):
+            recs.append([0, i, 0, q_adj, q_temp])
+
+        wel_spd[per] = recs
+
+    flopy.mf6.ModflowGwfwel(
+        gwf,
+        auxiliary="TEMPERATURE",
+        save_flows=True,
+        stress_period_data=wel_spd,
+        pname="WEL",
+    )
+
+    head_filerecord = f"{gwfname}.hds"
+    budget_filerecord = f"{gwfname}.cbc"
+    flopy.mf6.ModflowGwfoc(
+        gwf,
+        head_filerecord=head_filerecord,
+        budget_filerecord=budget_filerecord,
+        saverecord=[("HEAD", "All"), ("BUDGET", "ALL")],
+        printrecord=[("HEAD", "ALL"), ("BUDGET", "ALL")],
+    )
+
+    # GWE Model...
+    gwe = flopy.mf6.ModflowGwe(sim, modelname=name)
+
+    imsgwe = flopy.mf6.ModflowIms(
+        sim,
+        print_option="SUMMARY",
+        complexity="SIMPLE",
+        no_ptcrecord="all",
+        linear_acceleration="bicgstab",
+        scaling_method="NONE",
+        reordering_method="NONE",
+        outer_maximum=nouter,
+        outer_dvclose=hclose * 1000,
+        under_relaxation="dbd",
+        under_relaxation_theta=0.7,
+        under_relaxation_kappa=0.08,
+        under_relaxation_gamma=0.05,
+        under_relaxation_momentum=0.0,
+        backtracking_number=20,
+        backtracking_tolerance=2.0,
+        backtracking_reduction_factor=0.2,
+        backtracking_residual_limit=5.0e-4,
+        inner_maximum=ninner,
+        inner_dvclose=hclose * 1000,
+        relaxation_factor=0.0,
+        number_orthogonalizations=2,
+        preconditioner_levels=8,
+        preconditioner_drop_tolerance=0.001,
+        rcloserecord=f"{rclose} strict",
+        filename=f"{name}.ims",
+    )
+    sim.register_ims_package(imsgwe, [gwe.name])
+
+    flopy.mf6.ModflowGwedis(
+        gwe,
+        nogrb=True,
+        nlay=nlay,
+        nrow=nrow,
+        ncol=ncol,
+        delc=delc,
+        delr=delr,
+        top=top,
+        botm=botm,
+        idomain=idomain,
+    )
+
+    flopy.mf6.ModflowGweic(gwe, strt=strt_temp)
+    flopy.mf6.ModflowGweadv(gwe, scheme=scheme)
+
+    porosity = np.ones(idomain.shape)
+    porosity[idomain == 1] = por1
+    porosity[idomain == 2] = por2
+
+    hcap = np.ones(idomain.shape)
+    hcap[idomain == 1] = cps1
+    hcap[idomain == 2] = cps2
+
+    flopy.mf6.ModflowGweest(
+        gwe,
+        porosity=porosity,
+        heat_capacity_water=cpw,
+        density_water=rhow,
+        latent_heat_vaporization=lhv,
+        heat_capacity_solid=hcap,
+        density_solid=rhos,
+    )
+
+    kts = np.ones(idomain.shape)
+    kts[idomain == 1] = kts1
+    kts[idomain == 2] = kts2
+
+    flopy.mf6.ModflowGwecnd(
+        gwe, xt3d_off=True, alh=al, ath1=ath, ktw=ktw * unitconv, kts=kts
+    )
+
+    source_array = [("WEL", "AUX", "TEMPERATURE")]
+
+    flopy.mf6.ModflowGwessm(gwe, sources=source_array)
+
+    flopy.mf6.ModflowGweoc(
+        gwe,
+        budget_filerecord=f"{name}.cbc",
+        temperature_filerecord=f"{name}.ucn",
+        temperatureprintrecord=[("COLUMNS", 10, "WIDTH", 15, "DIGITS", 6, "GENERAL")],
+        saverecord=[("TEMPERATURE", "ALL"), ("BUDGET", "ALL")],
+        printrecord=[("TEMPERATURE", "ALL"), ("BUDGET", "ALL")],
+    )
+
+    flopy.mf6.ModflowGwfgwe(
+        sim,
+        exgtype="GWF6-GWE6",
+        exgmnamea=gwfname,
+        exgmnameb=name,
+        filename=f"{name}.gwfgwe",
+    )
+
+    sim.write_simulation()
+    success, buff = sim.run_simulation()
+
+    temps = gwe.output.temperature().get_alldata()[-1]
+
+    mfs = Mf6Splitter(sim)
+    arr = mfs.optimize_splitting_mask(3)
+    new_sim = mfs.split_multi_model(arr, sim_ws="./split_temp")
+    new_sim.write_simulation()
+    success, _ = new_sim.run_simulation()
+
+    temp_dict = {}
+    for i in range(3):
+        sp_gwe = new_sim.get_model(f"{name}_{i}")
+        sp_temps = sp_gwe.output.temperature().get_alldata()[-1]
+        temp_dict[i] = sp_temps
+
+    temps2 = mfs.reconstruct_array(temp_dict)
+
+    np.testing.assert_allclose(
+        temps, temps2, err_msg="temperatures are not consistent from GWE"
+    )
