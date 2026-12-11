@@ -141,7 +141,10 @@ class Raster:
         transform = self._meta["transform"]
         xmin = transform[2]
         ymax = transform[5]
-        xmax, ymin = transform * (width, height)
+        try:  # affine>=3.0.0
+            xmax, ymin = transform @ (width, height)
+        except TypeError:  # affine<3.0.0
+            xmax, ymin = transform * (width, height)
 
         return xmin, xmax, ymin, ymax
 
@@ -940,15 +943,16 @@ class Raster:
 
             yul = modelgrid.yvertices[0, 0]
             xul = modelgrid.xvertices[0, 0]
-            angrot = modelgrid.angrot
             delr = modelgrid.delr[0]
             delc = modelgrid.delc[0]
 
-            transform = (
-                Affine.translation(xul, yul)
-                * Affine.rotation(angrot)
-                * Affine.scale(delr, -delc)
-            )
+            translation = Affine.translation(xul, yul)
+            rotation = Affine.rotation(modelgrid.angrot)
+            scale = Affine.scale(delr, -delc)
+            try:  # affine>=3.0.0
+                transform = translation @ rotation @ scale
+            except TypeError:  # affine<3.0.0
+                transform = translation * rotation * scale
 
             if array.size % modelgrid.ncpl != 0:
                 raise AssertionError(
