@@ -3709,6 +3709,9 @@ class Mf6Splitter:
         else:
             raise NotImplementedError()
 
+        if check_multi_model and hasattr(self._model, "adv"):
+            exchange_kwargs["adv_scheme"] = self._model.adv.scheme.array
+
         if self._modelgrid.grid_type == "unstructured":
             # use existing connection information
             aux = False

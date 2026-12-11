@@ -2300,7 +2300,6 @@ def test_optimal_mask_force_lak_rebalancing():
 
 
 @requires_exe("mf6")
-@requires_pkg("pymetis")
 def test_gwe_splitting(function_tmpdir):
     k1 = 8.64
     k2 = 0.000864
@@ -2393,7 +2392,7 @@ def test_gwe_splitting(function_tmpdir):
     idomain[-3:, :] = 2
 
     name = "gwe_test"
-    sim = flopy.mf6.MFSimulation(sim_ws="./temp")
+    sim = flopy.mf6.MFSimulation(sim_ws=function_tmpdir)
 
     tdis_recs = list(zip(perlen, nstp, tsmult))
     tdis = flopy.mf6.ModflowTdis(sim, nper=nper, perioddata=tdis_recs)
@@ -2585,14 +2584,19 @@ def test_gwe_splitting(function_tmpdir):
 
     sim.write_simulation()
     success, buff = sim.run_simulation()
+    assert success, buff
 
     temps = gwe.output.temperature().get_alldata()[-1]
 
     mfs = Mf6Splitter(sim)
-    arr = mfs.optimize_splitting_mask(3)
-    new_sim = mfs.split_multi_model(arr, sim_ws="./split_temp")
+    # the heat plume from the wells crosses the boundary between models 0 and 1
+    arr = np.zeros((nrow, ncol), dtype=int)
+    arr[:, 2:10] = 1
+    arr[:, 10:] = 2
+    new_sim = mfs.split_multi_model(arr, sim_ws=function_tmpdir / "split")
     new_sim.write_simulation()
-    success, _ = new_sim.run_simulation()
+    success, buff = new_sim.run_simulation()
+    assert success, buff
 
     temp_dict = {}
     for i in range(3):
@@ -2605,3 +2609,4 @@ def test_gwe_splitting(function_tmpdir):
     np.testing.assert_allclose(
         temps, temps2, err_msg="temperatures are not consistent from GWE"
     )
+
