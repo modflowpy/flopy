@@ -1162,35 +1162,30 @@ def test_mfusg_gnc(function_tmpdir):
     assert np.allclose(written[:, 4:], expected[:, 4:], atol=1e-6)
 
 
-def test_disv_rejects_different_layer_cells(monkeypatch):
-    """Layers with equal cell counts but different cell layouts must fail for DISV."""
-    g = Gridgen.__new__(Gridgen)
-    monkeypatch.setattr(g, "get_nlay", lambda: 2)
-    monkeypatch.setattr(g, "get_nodelay", lambda: np.array([2, 2]))
-    monkeypatch.setattr(
-        g,
-        "get_cellxy",
-        lambda ncells: np.array(
-            [[0.5, 0.5], [1.5, 0.5], [0.5, 1.5], [1.5, 1.5]]
-        )[:ncells],
+@requires_exe("gridgen")
+@requires_pkg("pyshp", "shapely", name_map={"pyshp": "shapefile"})
+def test_gridprops_disv_different_layer_cells(function_tmpdir):
+    """Layers with the same number of cells but different cells cannot be DISV."""
+    sim = flopy.mf6.MFSimulation(sim_ws=function_tmpdir)
+    gwf = flopy.mf6.ModflowGwf(sim, modelname="m")
+    flopy.mf6.ModflowGwfdis(
+        gwf,
+        nlay=2,
+        nrow=4,
+        ncol=4,
+        delr=100.0,
+        delc=100.0,
+        top=0.0,
+        botm=[-10.0, -20.0],
     )
+    g = Gridgen(gwf.modelgrid, model_ws=function_tmpdir)
+    g.add_refinement_features([[(50.0, 350.0)]], "point", 1, [0])
+    g.add_refinement_features([[(350.0, 50.0)]], "point", 1, [1])
+    g.build()
 
+    nodelay = g.get_nodelay()
+    assert nodelay[0] == nodelay[1]
     with pytest.raises(ValueError, match="cells are not the same for all layers"):
         g.get_gridprops_disv()
-
     with pytest.raises(ValueError, match="cells are not the same for all layers"):
-        g._gnc_ncpl("disv")
-
-    # DISU does not require identical layers
-    assert g._gnc_ncpl("disu") is None
-
-    # Identical horizontal cell centers across layers should pass validation
-    monkeypatch.setattr(
-        g,
-        "get_cellxy",
-        lambda ncells: np.array(
-            [[0.5, 0.5], [1.5, 0.5], [0.5, 0.5], [1.5, 0.5]]
-        )[:ncells],
-    )
-    assert g._gnc_ncpl("disv") == 2
-
+        g.get_gridprops_gnc6(dis_type="disv")

@@ -1525,6 +1525,11 @@ class Gridgen:
         -------
         gridprops : dict
 
+        Raises
+        ------
+        ValueError
+            If the layers do not all have the same cells.
+
         """
         gridprops = {}
 
