@@ -1507,7 +1507,10 @@ class Gridgen:
         nlay = len(nodelay)
         if nlay > 1:
             cellxy_all = self.get_cellxy(nlay * ncpl).reshape((nlay, ncpl, 2))
-            if not np.allclose(cellxy_all, cellxy_all[0]):
+            # distinct cells' centers are at least half the smallest cell width
+            # apart, so compare to a fraction of that, not to coordinate size
+            atol = 1e-3 * np.sqrt(self.get_area().min())
+            if not np.allclose(cellxy_all, cellxy_all[0], rtol=0.0, atol=atol):
                 raise ValueError(
                     f"Cannot create {context} because the "
                     "cells are not the same for all layers"
