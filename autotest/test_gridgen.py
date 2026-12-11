@@ -1160,3 +1160,37 @@ def test_mfusg_gnc(function_tmpdir):
     expected = np.genfromtxt(function_tmpdir / "qtg.gnc.dat")
     assert np.array_equal(written[:, :4], expected[:, :4])
     assert np.allclose(written[:, 4:], expected[:, 4:], atol=1e-6)
+
+
+def test_disv_rejects_different_layer_cells(monkeypatch):
+    """Layers with equal cell counts but different cell layouts must fail for DISV."""
+    g = Gridgen.__new__(Gridgen)
+    monkeypatch.setattr(g, "get_nlay", lambda: 2)
+    monkeypatch.setattr(g, "get_nodelay", lambda: np.array([2, 2]))
+    monkeypatch.setattr(
+        g,
+        "get_cellxy",
+        lambda ncells: np.array(
+            [[0.5, 0.5], [1.5, 0.5], [0.5, 1.5], [1.5, 1.5]]
+        )[:ncells],
+    )
+
+    with pytest.raises(ValueError, match="cells are not the same for all layers"):
+        g.get_gridprops_disv()
+
+    with pytest.raises(ValueError, match="cells are not the same for all layers"):
+        g._gnc_ncpl("disv")
+
+    # DISU does not require identical layers
+    assert g._gnc_ncpl("disu") is None
+
+    # Identical horizontal cell centers across layers should pass validation
+    monkeypatch.setattr(
+        g,
+        "get_cellxy",
+        lambda ncells: np.array(
+            [[0.5, 0.5], [1.5, 0.5], [0.5, 0.5], [1.5, 0.5]]
+        )[:ncells],
+    )
+    assert g._gnc_ncpl("disv") == 2
+

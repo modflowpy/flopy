@@ -1492,6 +1492,29 @@ class Gridgen:
 
         return gridprops
 
+    def _validate_disv_layers(self, context="DISV properties"):
+        """
+        Validate that all layers have the same number of cells and identical
+        horizontal cell centers, as required for DISV discretization.
+        """
+        nodelay = self.get_nodelay()
+        ncpl = int(nodelay.min())
+        if ncpl != int(nodelay.max()):
+            raise ValueError(
+                f"Cannot create {context} because the "
+                "number of cells is not the same for all layers"
+            )
+        nlay = len(nodelay)
+        if nlay > 1:
+            cellxy_all = self.get_cellxy(nlay * ncpl).reshape((nlay, ncpl, 2))
+            if not np.allclose(cellxy_all, cellxy_all[0]):
+                raise ValueError(
+                    f"Cannot create {context} because the "
+                    "cells are not the same for all layers"
+                )
+            return ncpl, cellxy_all[0]
+        return ncpl, None
+
     def get_gridprops_disv(self):
         """
         Get a dictionary of information needed to create a MODFLOW 6 DISV
@@ -1506,10 +1529,7 @@ class Gridgen:
         gridprops = {}
 
         nlay = self.get_nlay()
-        nodelay = self.get_nodelay()
-        ncpl = nodelay.min()
-        assert ncpl == nodelay.max(), "Cannot create DISV properties "
-        "because the number of cells is not the same for all layers"
+        ncpl, cellxy = self._validate_disv_layers("DISV properties")
 
         gridprops["nlay"] = nlay
         gridprops["ncpl"] = ncpl
@@ -1524,7 +1544,8 @@ class Gridgen:
         gridprops["botm"] = botm
 
         # cell xy locations
-        cellxy = self.get_cellxy(ncpl)
+        if cellxy is None:
+            cellxy = self.get_cellxy(ncpl)
 
         # verts and iverts
         verts, iverts = self.get_verts_iverts(ncpl)
@@ -1547,13 +1568,7 @@ class Gridgen:
         """Return the number of cells per layer for dis_type"""
         if dis_type.lower() != "disv":
             return None
-        nodelay = self.get_nodelay()
-        ncpl = nodelay.min()
-        if ncpl != nodelay.max():
-            raise ValueError(
-                "Cannot create DISV ghost node properties because the "
-                "number of cells is not the same for all layers"
-            )
+        ncpl, _ = self._validate_disv_layers("DISV ghost node properties")
         return ncpl
 
     def get_gridprops_gnc6(self, dis_type="disv", check=True):
