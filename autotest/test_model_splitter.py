@@ -2610,3 +2610,27 @@ def test_gwe_splitting(function_tmpdir):
         temps, temps2, err_msg="temperatures are not consistent from GWE"
     )
 
+
+def test_split_ats_maxats(function_tmpdir):
+    nper = 4
+    sim = flopy.mf6.MFSimulation(sim_ws=function_tmpdir)
+    tdis = flopy.mf6.ModflowTdis(
+        sim, nper=nper, perioddata=[(1.0, 1, 1.0)] + [(10.0, 10, 1.0)] * (nper - 1)
+    )
+    ats = [(kper, 1.0, 0.1, 5.0, 2.0, 5.0) for kper in range(1, nper)]
+    tdis.ats.initialize(maxats=len(ats), perioddata=ats)
+    flopy.mf6.ModflowIms(sim)
+    gwf = flopy.mf6.ModflowGwf(sim, modelname="ats")
+    flopy.mf6.ModflowGwfdis(gwf, nlay=1, nrow=1, ncol=10, top=10.0, botm=0.0)
+    flopy.mf6.ModflowGwfic(gwf, strt=5.0)
+    flopy.mf6.ModflowGwfnpf(gwf, k=1.0)
+    flopy.mf6.ModflowGwfchd(
+        gwf, stress_period_data=[[(0, 0, 0), 6.0], [(0, 0, 9), 4.0]]
+    )
+
+    mfs = Mf6Splitter(sim)
+    new_sim = mfs.split_model(np.array([[5 * [0] + 5 * [1]]]))
+
+    new_ats = new_sim.tdis.ats
+    assert new_ats.maxats.get_data() == len(ats)
+    assert len(new_ats.perioddata.get_data()) == len(ats)
