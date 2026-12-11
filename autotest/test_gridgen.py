@@ -1160,3 +1160,40 @@ def test_mfusg_gnc(function_tmpdir):
     expected = np.genfromtxt(function_tmpdir / "qtg.gnc.dat")
     assert np.array_equal(written[:, :4], expected[:, :4])
     assert np.allclose(written[:, 4:], expected[:, 4:], atol=1e-6)
+
+
+@requires_exe("gridgen")
+@requires_pkg("pyshp", "shapely", name_map={"pyshp": "shapefile"})
+@pytest.mark.parametrize(
+    "xoff, yoff, delr",
+    [(0.0, 0.0, 100.0), (500000.0, 4000000.0, 1.0)],
+    ids=["local", "utm"],
+)
+def test_gridprops_disv_different_layer_cells(function_tmpdir, xoff, yoff, delr):
+    """Layers with the same number of cells but different cells cannot be DISV."""
+    sim = flopy.mf6.MFSimulation(sim_ws=function_tmpdir)
+    gwf = flopy.mf6.ModflowGwf(sim, modelname="m")
+    flopy.mf6.ModflowGwfdis(
+        gwf,
+        nlay=2,
+        nrow=4,
+        ncol=4,
+        delr=delr,
+        delc=delr,
+        top=0.0,
+        botm=[-10.0, -20.0],
+    )
+    gwf.modelgrid.set_coord_info(xoff=xoff, yoff=yoff)
+    g = Gridgen(gwf.modelgrid, model_ws=function_tmpdir)
+    # refine neighboring cells, one in each layer
+    y = yoff + 3.5 * delr
+    g.add_refinement_features([[(xoff + 0.5 * delr, y)]], "point", 1, [0])
+    g.add_refinement_features([[(xoff + 1.5 * delr, y)]], "point", 1, [1])
+    g.build()
+
+    nodelay = g.get_nodelay()
+    assert nodelay[0] == nodelay[1]
+    with pytest.raises(ValueError, match="cells are not the same for all layers"):
+        g.get_gridprops_disv()
+    with pytest.raises(ValueError, match="cells are not the same for all layers"):
+        g.get_gridprops_gnc6(dis_type="disv")
