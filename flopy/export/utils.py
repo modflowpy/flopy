@@ -1500,17 +1500,20 @@ def export_array(
             "rasterio",
             error_message="GeoTIFF export requires the rasterio.",
         )
+        from affine import Affine
+
         dxdy = modelgrid.delc[0]
         # because this is only implemented for a structured grid,
         # we can get the xul and yul coordinate from modelgrid.xvertices(0, 0)
         verts = modelgrid.get_cell_vertices(0, 0)
         xul, yul = verts[0]
-        trans = (
-            rasterio.Affine.translation(xul, yul)
-            * rasterio.Affine.rotation(modelgrid.angrot)
-            * rasterio.Affine.scale(dxdy, -dxdy)
-        )
-
+        translation = Affine.translation(xul, yul)
+        rotation = Affine.rotation(modelgrid.angrot)
+        scale = Affine.scale(dxdy, -dxdy)
+        try:  # affine>=3.0.0
+            trans = translation @ rotation @ scale
+        except TypeError:  # affine<3.0.0
+            trans = translation * rotation * scale
         # third dimension is the number of bands
         a = a.copy()
         if len(a.shape) == 2:
