@@ -1429,9 +1429,12 @@ def test_unstructured_grid_without_vertices(method):
         g.neighbors(method=method)
 
 
-def test_vertex_grid_without_vertices():
+@pytest.mark.parametrize("method", ["rook", "queen"])
+def test_vertex_grid_without_vertices(method):
     g = VertexGrid(nlay=1, ncpl=4)
     assert g.nvert is None
+    with pytest.raises(TypeError, match="VertexGrid has no cell vertices"):
+        g.neighbors(method=method)
 
 
 def test_unstructured_minimal_grid_ctor(minimal_unstructured_grid_info):
