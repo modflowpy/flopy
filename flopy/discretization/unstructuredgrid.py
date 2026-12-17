@@ -1392,7 +1392,7 @@ class UnstructuredGrid(Grid):
             )
 
     @classmethod
-    def from_gridspec(cls, file_path: Union[str, PathLike]):
+    def from_gridspec(cls, file_path: Union[str, PathLike], duplicate_decimals=9):
         """
         Create an UnstructuredGrid from a grid specification file.
 
@@ -1400,6 +1400,9 @@ class UnstructuredGrid(Grid):
         ----------
         file_path : str or PathLike
             Path to the grid specification file
+        duplicate_decimals : int
+            Decimals to round x and y to before comparing the vertex
+            positions of a cell, as in ``cvfdutil.to_cvfd``. (default is 9)
 
         Returns
         -------
@@ -1412,10 +1415,17 @@ class UnstructuredGrid(Grid):
         top followed by the four vertices of the cell bottom. The cell
         vertices (``iverts``) of the returned grid keep the first vertex
         listed at each (x, y) position, in the order of the file, and skip
-        any later vertex at the same position. Positions are compared for
-        exact equality. A cell whose listed vertices all have different
-        (x, y) positions keeps all of them. The first vertex listed at each
-        position is assumed to go around the cell outline in order.
+        any later vertex at the same position. Positions are compared after
+        rounding x and y to ``duplicate_decimals`` decimals. A cell whose
+        listed vertices all have different (x, y) positions keeps all of
+        them. The first vertex listed at each position is assumed to go
+        around the cell outline in order.
+
+        Cells are vertical prisms, so a cell must list each of its (x, y)
+        positions the same number of times, apart from a last vertex that
+        repeats the position of the first one to close the ring. A corner
+        where the cell top meets its bottom is listed at both, possibly with
+        the same vertex number. A ValueError is raised for any other cell.
 
         The top and bottom of each cell are the highest and lowest elevation
         of its listed vertices. Where the layer surfaces are not flat, the
@@ -1476,13 +1486,26 @@ class UnstructuredGrid(Grid):
                 xcenters.append(xc)
                 ycenters.append(yc)
                 layers.append(lay)
+                positions = [
+                    tuple(round(c, duplicate_decimals) for c in vertices[vert][1:])
+                    for vert in verts
+                ]
                 plan = []
-                seen = set()
-                for vert in verts:
-                    xy = tuple(vertices[vert][1:])
-                    if xy not in seen:
-                        seen.add(xy)
+                count = {}
+                for vert, xy in zip(verts, positions):
+                    if xy not in count:
+                        count[xy] = 0
                         plan.append(vert)
+                    count[xy] += 1
+                if len(set(count.values())) > 1:
+                    if positions[-1] == positions[0]:
+                        count[positions[0]] -= 1
+                    if len(set(count.values())) > 1:
+                        raise ValueError(
+                            f"Cell {nn} lists some (x, y) positions of its "
+                            "vertices more often than others, so it is not a "
+                            "vertical prism"
+                        )
                 iverts.append(plan)
                 top.append(max(elevs))
                 bot.append(min(elevs))
