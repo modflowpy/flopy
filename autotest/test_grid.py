@@ -745,6 +745,22 @@ def test_unstructured_from_verts_and_iverts(function_tmpdir, example_data_path):
     assert g.nnodes == g.ncpl.sum() == 1090
 
 
+def test_unstructured_grid_without_vertices():
+    grid = UnstructuredGrid(
+        ncpl=np.array([4]),
+        top=np.array([10.0, 10.0, 10.0, 10.0]),
+        botm=np.array([0.0, 0.0, 0.0, 0.0]),
+    )
+    match = "UnstructuredGrid has no cell vertices"
+    with pytest.raises(TypeError, match=match):
+        grid.xcellcenters
+    with pytest.raises(TypeError, match=match):
+        grid.xyzvertices
+    with pytest.raises(TypeError, match=match):
+        grid.plot()
+    plt.close("all")
+
+
 def unstructured_from_gridspec_driver(example_data_path, gsf_file):
     model_path = example_data_path / "freyberg_usg"
     spec_path = model_path / gsf_file

@@ -1102,6 +1102,13 @@ class UnstructuredGrid(Grid):
         return mm.plot_grid(**kwargs)
 
     def _build_grid_geometry_info(self):
+        if self._vertices is None or self._iverts is None:
+            raise TypeError(
+                "UnstructuredGrid has no cell vertices, so its cell geometry "
+                "cannot be computed. Create the grid with vertices and iverts, "
+                "or with vertices and cell2d."
+            )
+
         cache_index_cc = "cellcenters"
         cache_index_vert = "xyzgrid"
 

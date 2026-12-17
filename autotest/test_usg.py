@@ -4,6 +4,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from flaky import flaky
+from matplotlib import pyplot as plt
 from modflow_devtools.markers import requires_exe
 
 from autotest.conftest import get_example_data_path
@@ -356,6 +357,14 @@ def test_freyburg_usg_external(function_tmpdir, freyberg_usg_model_path):
     m.write_input()
     success, buff = m.run_model()
     assert success
+
+
+def test_usg_modelgrid_without_vertices(freyberg_usg_model_path):
+    # the DISU file has no cell vertices, so the loaded model grid has none
+    m = MfUsg.load("freyberg.usg.nam", model_ws=freyberg_usg_model_path, check=False)
+    with pytest.raises(TypeError, match="UnstructuredGrid has no cell vertices"):
+        m.disu.plot()
+    plt.close("all")
 
 
 @requires_exe("mfusg")
