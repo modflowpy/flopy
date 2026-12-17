@@ -338,6 +338,7 @@ class VoronoiGrid:
         hwva = []
         angldegx = []
         for node, nnodes in neighbors.items():
+            nnodes = sorted(nnodes)
             iac.append(len(nnodes) + 1)
             ja.extend([node] + nnodes)
             ihc.extend(
@@ -346,7 +347,8 @@ class VoronoiGrid:
                 ]
                 * iac[-1]
             )
-            # cell center to cell center distance...
+            # cell center to shared face, half the center to center
+            # distance since a Voronoi face bisects that line
             cl12.append(0)
             hwva.append(0)
             angldegx.append(0)
@@ -356,9 +358,9 @@ class VoronoiGrid:
             nxc = xcenters[nnodes]
             nyc = ycenters[nnodes]
             dists = distance(nxc, nyc, xc, yc)
-            cl12.extend(dists)
+            cl12.extend(dists / 2)
 
-            angles = np.arctan2(nxc - xc, nyc - yc) * 180.0 / np.pi
+            angles = np.arctan2(nyc - yc, nxc - xc) * 180.0 / np.pi
             angles = np.where(angles < 0, angles + 360, angles)
             angldegx.extend(angles)
 
