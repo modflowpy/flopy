@@ -2116,6 +2116,19 @@ def test_unstructured_mf6_gridprops(example_data_path):
         )
 
 
+def test_unstructured_disu_properties_fractional_vertices():
+    vertices = [[0, 0.0, 0.0], [1, 1.5, 0.0], [2, 1.5, 1.5], [3, 0.0, 1.5]]
+    grid = UnstructuredGrid(
+        vertices=vertices,
+        iverts=[[0, 1, 2, 3]],
+        xcenters=np.array([0.75]),
+        ycenters=np.array([0.75]),
+        top=np.array([1.0]),
+        botm=np.array([0.0]),
+    )
+    assert grid.disu_properties()["vertices"] == vertices
+
+
 def test_unstructured_mf6_gridprops2():
     nnodes = 2
     top = np.ones((nnodes,))
