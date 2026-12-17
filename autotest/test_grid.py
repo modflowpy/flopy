@@ -803,6 +803,22 @@ def test_unstructured_from_gridspec_comments(example_data_path):
     )
 
 
+@pytest.mark.parametrize("header", ["UNSTRUCTURED", "UNSTRUCTURED GWF"])
+def test_unstructured_from_gridspec_header(function_tmpdir, example_data_path, header):
+    spec_path = example_data_path / "freyberg_usg" / "freyberg.usg.gsf"
+    expected = UnstructuredGrid.from_gridspec(spec_path)
+
+    lines = spec_path.read_text().splitlines(keepends=True)
+    assert lines[0].split() == ["UNSTRUCTURED"]
+    lines[0] = f"{header}\n"
+    header_path = function_tmpdir / "header.gsf"
+    header_path.write_text("".join(lines))
+
+    grid = UnstructuredGrid.from_gridspec(header_path)
+    assert grid.nnodes == expected.nnodes == 4497
+    assert grid.iverts == expected.iverts
+
+
 @pytest.mark.parametrize(
     "crs,expected_srs",
     (
