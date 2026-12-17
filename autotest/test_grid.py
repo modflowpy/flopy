@@ -1444,6 +1444,22 @@ def test_unstructured_grid_dimensions():
     assert not g.grid_varies_by_layer
 
 
+@pytest.mark.parametrize("method", ["rook", "queen"])
+def test_unstructured_grid_without_vertices(method):
+    g = UnstructuredGrid(ncpl=[4])
+    assert g.nvert is None
+    with pytest.raises(TypeError, match="UnstructuredGrid has no cell vertices"):
+        g.neighbors(method=method)
+
+
+@pytest.mark.parametrize("method", ["rook", "queen"])
+def test_vertex_grid_without_vertices(method):
+    g = VertexGrid(nlay=1, ncpl=4)
+    assert g.nvert is None
+    with pytest.raises(TypeError, match="VertexGrid has no cell vertices"):
+        g.neighbors(method=method)
+
+
 def test_unstructured_minimal_grid_ctor(minimal_unstructured_grid_info):
     # pass in simple 2 cell minimal grid to make grid valid
     d = minimal_unstructured_grid_info

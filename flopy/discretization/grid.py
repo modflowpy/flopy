@@ -688,6 +688,11 @@ class Grid:
             None
         """
         if self._neighbors is None or reset:
+            if self.iverts is None:
+                raise TypeError(
+                    f"{type(self).__name__} has no cell vertices, so its "
+                    f"{method} neighbors cannot be computed."
+                )
             node_num = 0
             neighbors = {i: [] for i in range(len(self.iverts))}
             edge_set = {i: [] for i in range(len(self.iverts))}

@@ -251,6 +251,8 @@ class UnstructuredGrid(Grid):
 
     @property
     def nvert(self):
+        if self._vertices is None:
+            return None
         return len(self._vertices)
 
     @property
@@ -753,6 +755,13 @@ class UnstructuredGrid(Grid):
             else:
                 return self._neighbors
         else:
+            if self._iverts is None:
+                raise TypeError(
+                    "UnstructuredGrid has no cell vertices, so its "
+                    f"{method or 'rook'} neighbors cannot be computed. Create "
+                    "the grid with vertices and iverts, or with vertices and "
+                    "cell2d, or use method='iac' with iac and ja."
+                )
             return super().neighbors(node=node, method=method, reset=reset)
 
     def convert_grid(self, factor):
