@@ -1559,6 +1559,26 @@ def test_voronoi_vertex_grid(function_tmpdir):
     assert len(gridprops["cell2d"]) == 43
 
 
+def voronoi_rectangle(ws):
+    tri = Triangle(maximum_area=60.0, angle=30, model_ws=ws)
+    tri.add_polygon([(0, 0), (100, 0), (100, 50), (0, 50)])
+    tri.build(verbose=False)
+    return VoronoiGrid(tri)
+
+
+@requires_pkg("shapely", "scipy")
+@requires_exe("triangle")
+def test_voronoi_disu_ja_sorted(function_tmpdir):
+    props = voronoi_rectangle(function_tmpdir).get_disu6_gridprops()
+    ja = np.asarray(props["ja"])
+    i0 = 0
+    for node, n in enumerate(props["iac"]):
+        row = ja[i0 : i0 + n]
+        assert row[0] == node
+        assert np.all(np.diff(row[1:]) > 0)
+        i0 += n
+
+
 @flaky
 @requires_exe("triangle")
 @requires_pkg("shapely", "scipy")

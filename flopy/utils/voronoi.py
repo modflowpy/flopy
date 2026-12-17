@@ -338,6 +338,7 @@ class VoronoiGrid:
         hwva = []
         angldegx = []
         for node, nnodes in neighbors.items():
+            nnodes = sorted(nnodes)
             iac.append(len(nnodes) + 1)
             ja.extend([node] + nnodes)
             ihc.extend(
