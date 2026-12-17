@@ -1211,3 +1211,88 @@ def test_features_to_shapefile_overwrites(function_tmpdir):
         assert len(r) == 1
         assert r.shape(0).points == [(2.0, 3.0)]
         assert r.record(0)["SHAPEID"] == 0
+
+
+@requires_exe("mf6", "gridgen")
+@requires_pkg("shapely")
+@pytest.mark.parametrize("xt3d", [False, True])
+def test_mf6disu_matches_disv(function_tmpdir, xt3d):
+    """DISU from Gridgen gives the same heads and specific discharge in
+    MODFLOW 6 as DISV from the same Gridgen grid."""
+    from shapely.geometry import Polygon
+
+    nlay, nrow, ncol = 3, 10, 10
+    sim = flopy.mf6.MFSimulation(sim_ws=function_tmpdir)
+    gwf = flopy.mf6.ModflowGwf(sim)
+    flopy.mf6.ModflowGwfdis(
+        gwf,
+        nlay=nlay,
+        nrow=nrow,
+        ncol=ncol,
+        delr=np.linspace(5.0, 15.0, ncol),
+        delc=np.linspace(12.0, 6.0, nrow),
+        top=10.0,
+        botm=[0.0, -8.0, -20.0],
+    )
+    g = Gridgen(gwf.modelgrid, model_ws=function_tmpdir)
+    g.add_refinement_features(
+        [Polygon([(30, 30), (60, 30), (60, 55), (30, 55)])],
+        "polygon",
+        2,
+        range(nlay),
+    )
+    g.build()
+    disv_props = g.get_gridprops_disv()
+    disu_props = g.get_gridprops_disu6()
+    ncpl = disv_props["ncpl"]
+    assert disu_props["nodes"] == nlay * ncpl
+
+    xc = np.array([c[1] for c in disv_props["cell2d"]])
+    xmin, xmax = xc.min(), xc.max()
+    left = np.flatnonzero(np.isclose(xc, xmin))
+    right = np.flatnonzero(np.isclose(xc, xmax))
+    well = g.intersect([(45, 42)], "point", 0)["nodenumber"][0]
+
+    def run(name, dis_cls, dis_props, cellid):
+        ws = function_tmpdir / name
+        sim = flopy.mf6.MFSimulation(sim_name=name, sim_ws=ws, exe_name="mf6")
+        flopy.mf6.ModflowTdis(sim)
+        flopy.mf6.ModflowIms(
+            sim,
+            linear_acceleration="bicgstab",
+            outer_dvclose=1e-10,
+            inner_dvclose=1e-10,
+        )
+        gwf = flopy.mf6.ModflowGwf(sim, modelname=name, save_flows=True)
+        dis_cls(gwf, **dis_props)
+        flopy.mf6.ModflowGwfic(gwf, strt=1.0)
+        flopy.mf6.ModflowGwfnpf(
+            gwf, k=1.0, k33=0.1, xt3doptions=xt3d, save_specific_discharge=True
+        )
+        chd = [[cellid(0, n), 1.0] for n in left]
+        chd += [[cellid(0, n), 0.5] for n in right]
+        flopy.mf6.ModflowGwfchd(gwf, stress_period_data=chd)
+        flopy.mf6.ModflowGwfwel(gwf, stress_period_data=[[cellid(1, well), -0.5]])
+        flopy.mf6.ModflowGwfoc(
+            gwf,
+            head_filerecord=f"{name}.hds",
+            budget_filerecord=f"{name}.cbc",
+            saverecord=[("HEAD", "ALL"), ("BUDGET", "ALL")],
+        )
+        sim.write_simulation(silent=True)
+        success, buff = sim.run_simulation(silent=True)
+        assert success, buff
+        head = gwf.output.head().get_data().ravel()
+        spdis = gwf.output.budget().get_data(text="DATA-SPDIS")[0]
+        return head, spdis
+
+    h_disv, q_disv = run(
+        "disv", flopy.mf6.ModflowGwfdisv, disv_props, lambda k, n: (k, n)
+    )
+    h_disu, q_disu = run(
+        "disu", flopy.mf6.ModflowGwfdisu, disu_props, lambda k, n: (k * ncpl + n,)
+    )
+
+    assert np.allclose(h_disu, h_disv, atol=1e-6)
+    for f in ("qx", "qy", "qz"):
+        assert np.allclose(q_disu[f], q_disv[f], atol=1e-6), f

@@ -2,8 +2,21 @@ from itertools import product
 
 import numpy as np
 import pytest
-from modflow_devtools.markers import requires_pkg
+from modflow_devtools.markers import requires_exe, requires_pkg
 
+from flopy.mf6 import (
+    MFSimulation,
+    ModflowGwf,
+    ModflowGwfchd,
+    ModflowGwfdis,
+    ModflowGwfdisu,
+    ModflowGwfic,
+    ModflowGwfnpf,
+    ModflowGwfoc,
+    ModflowGwfwel,
+    ModflowIms,
+    ModflowTdis,
+)
 from flopy.utils.gridutil import (
     get_disu_kwargs,
     get_disv_kwargs,
@@ -186,3 +199,83 @@ def test_uniform_flow_field(qx, qy, qz, nlay, nrow, ncol):
 
     # TODO: check flowja
     # print(flowja.shape)
+
+
+@requires_exe("mf6")
+@pytest.mark.parametrize("xt3d", [False, True])
+def test_get_disu_kwargs_matches_dis(function_tmpdir, xt3d):
+    """DISU from get_disu_kwargs gives the same heads and specific discharge
+    in MODFLOW 6 as the equivalent DIS grid."""
+    nlay, nrow, ncol = 3, 7, 9
+    delr = np.linspace(5.0, 15.0, ncol)
+    delc = np.linspace(12.0, 4.0, nrow)
+    top = 10.0
+    botm = [0.0, -8.0, -20.0]
+    disu_kwargs = get_disu_kwargs(
+        nlay=nlay,
+        nrow=nrow,
+        ncol=ncol,
+        delr=delr,
+        delc=delc,
+        tp=top,
+        botm=botm,
+        return_vertices=True,
+    )
+
+    def run(name, dis_cls, dis_kwargs, cellid):
+        ws = function_tmpdir / name
+        sim = MFSimulation(sim_name=name, sim_ws=ws, exe_name="mf6")
+        ModflowTdis(sim)
+        ModflowIms(
+            sim,
+            linear_acceleration="bicgstab",
+            outer_dvclose=1e-10,
+            inner_dvclose=1e-10,
+        )
+        gwf = ModflowGwf(sim, modelname=name, save_flows=True)
+        dis_cls(gwf, **dis_kwargs)
+        ModflowGwfic(gwf, strt=1.0)
+        ModflowGwfnpf(
+            gwf, k=1.0, k33=0.1, xt3doptions=xt3d, save_specific_discharge=True
+        )
+        chd = [[cellid(0, i, 0), 1.0] for i in range(nrow)]
+        chd += [[cellid(0, i, ncol - 1), 0.5] for i in range(nrow)]
+        ModflowGwfchd(gwf, stress_period_data=chd)
+        ModflowGwfwel(gwf, stress_period_data=[[cellid(1, 2, 4), -0.5]])
+        ModflowGwfoc(
+            gwf,
+            head_filerecord=f"{name}.hds",
+            budget_filerecord=f"{name}.cbc",
+            saverecord=[("HEAD", "ALL"), ("BUDGET", "ALL")],
+        )
+        sim.write_simulation()
+        success, buff = sim.run_simulation(silent=True)
+        assert success, buff
+        head = gwf.output.head().get_data().ravel()
+        spdis = gwf.output.budget().get_data(text="DATA-SPDIS")[0]
+        return head, spdis
+
+    h_dis, q_dis = run(
+        "dis",
+        ModflowGwfdis,
+        {
+            "nlay": nlay,
+            "nrow": nrow,
+            "ncol": ncol,
+            "delr": delr,
+            "delc": delc,
+            "top": top,
+            "botm": botm,
+        },
+        lambda k, i, j: (k, i, j),
+    )
+    h_disu, q_disu = run(
+        "disu",
+        ModflowGwfdisu,
+        disu_kwargs,
+        lambda k, i, j: (k * nrow * ncol + i * ncol + j,),
+    )
+
+    assert np.allclose(h_disu, h_dis, atol=1e-6)
+    for f in ("qx", "qy", "qz"):
+        assert np.allclose(q_disu[f], q_dis[f], atol=1e-6), f
