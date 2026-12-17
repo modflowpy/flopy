@@ -360,7 +360,7 @@ class VoronoiGrid:
             dists = distance(nxc, nyc, xc, yc)
             cl12.extend(dists / 2)
 
-            angles = np.arctan2(nxc - xc, nyc - yc) * 180.0 / np.pi
+            angles = np.arctan2(nyc - yc, nxc - xc) * 180.0 / np.pi
             angles = np.where(angles < 0, angles + 360, angles)
             angldegx.extend(angles)
 

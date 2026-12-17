@@ -19,9 +19,16 @@ from flopy.discretization import StructuredGrid, UnstructuredGrid, VertexGrid
 from flopy.mf6 import (
     MFSimulation,
     ModflowGwf,
+    ModflowGwfchd,
     ModflowGwfdis,
     ModflowGwfdisu,
     ModflowGwfdisv,
+    ModflowGwfic,
+    ModflowGwfnpf,
+    ModflowGwfoc,
+    ModflowGwfwel,
+    ModflowIms,
+    ModflowTdis,
 )
 from flopy.modflow import Modflow, ModflowDis
 from flopy.utils import import_optional_dependency
@@ -1577,6 +1584,58 @@ def test_voronoi_disu_ja_sorted(function_tmpdir):
         assert row[0] == node
         assert np.all(np.diff(row[1:]) > 0)
         i0 += n
+
+
+@requires_pkg("shapely", "scipy")
+@requires_exe("triangle", "mf6")
+def test_voronoi_disu_matches_disv(function_tmpdir):
+    """A DISU from a Voronoi grid gives the same heads and specific discharge
+    as a DISV of the same grid, whose geometry MF6 computes itself."""
+    vor = voronoi_rectangle(function_tmpdir)
+    disv_props = vor.get_disv_gridprops()
+    disu_props = vor.get_disu6_gridprops()
+    nodes = disu_props["nodes"]
+    xc = np.array([c[1] for c in disv_props["cell2d"]])
+    yc = np.array([c[2] for c in disv_props["cell2d"]])
+    left = np.nonzero(xc < 5)[0]
+    right = np.nonzero(xc > 95)[0]
+    well = int(np.argmin((xc - 50) ** 2 + (yc - 25) ** 2))
+
+    results = []
+    for name in ("disv", "disu"):
+        sim = MFSimulation(sim_ws=function_tmpdir / name)
+        ModflowTdis(sim)
+        ModflowIms(sim, inner_dvclose=1e-10, outer_dvclose=1e-10)
+        gwf = ModflowGwf(sim, modelname=name, save_flows=True)
+        if name == "disv":
+            ModflowGwfdisv(gwf, nlay=1, top=1.0, botm=0.0, **disv_props)
+            cellids = [(0, i) for i in range(nodes)]
+        else:
+            ModflowGwfdisu(gwf, top=np.ones(nodes), bot=np.zeros(nodes), **disu_props)
+            cellids = [(i,) for i in range(nodes)]
+        ModflowGwfnpf(gwf, k=1.0, save_specific_discharge=True)
+        ModflowGwfic(gwf, strt=1.0)
+        ModflowGwfchd(
+            gwf,
+            stress_period_data=[[cellids[i], 1.0] for i in left]
+            + [[cellids[i], 0.5] for i in right],
+        )
+        ModflowGwfwel(gwf, stress_period_data=[[cellids[well], -0.5]])
+        ModflowGwfoc(
+            gwf,
+            head_filerecord=f"{name}.hds",
+            budget_filerecord=f"{name}.cbc",
+            saverecord=[("HEAD", "ALL"), ("BUDGET", "ALL")],
+        )
+        sim.write_simulation(silent=True)
+        success, _ = sim.run_simulation(silent=True)
+        assert success, f"{name} run failed"
+        head = gwf.output.head().get_data().ravel()
+        spdis = gwf.output.budget().get_data(text="DATA-SPDIS")[0]
+        results.append((head, spdis["qx"], spdis["qy"]))
+
+    for disv, disu in zip(*results):
+        np.testing.assert_allclose(disu, disv, atol=1e-6)
 
 
 @flaky
