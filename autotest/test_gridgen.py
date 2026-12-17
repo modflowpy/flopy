@@ -14,7 +14,7 @@ import flopy
 from autotest.test_grid_cases import GridCases
 from flopy.discretization.unstructuredgrid import UnstructuredGrid
 from flopy.discretization.vertexgrid import VertexGrid
-from flopy.utils.gridgen import Gridgen, get_ia_from_iac
+from flopy.utils.gridgen import Gridgen, features_to_shapefile, get_ia_from_iac
 
 
 @requires_exe("gridgen")
@@ -1197,3 +1197,17 @@ def test_gridprops_disv_different_layer_cells(function_tmpdir, xoff, yoff, delr)
         g.get_gridprops_disv()
     with pytest.raises(ValueError, match="cells are not the same for all layers"):
         g.get_gridprops_gnc6(dis_type="disv")
+
+
+@requires_pkg("pyshp", name_map={"pyshp": "shapefile"})
+def test_features_to_shapefile_overwrites(function_tmpdir):
+    import shapefile
+
+    fname = function_tmpdir / "features"
+    features_to_shapefile([(0.0, 0.0), (1.0, 1.0)], "point", fname)
+    features_to_shapefile([(2.0, 3.0)], "point", fname)
+
+    with shapefile.Reader(str(fname)) as r:
+        assert len(r) == 1
+        assert r.shape(0).points == [(2.0, 3.0)]
+        assert r.record(0)["SHAPEID"] == 0
