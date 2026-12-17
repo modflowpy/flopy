@@ -155,6 +155,8 @@ class VertexGrid(Grid):
 
     @property
     def nvert(self):
+        if self._vertices is None:
+            return None
         return len(self._vertices)
 
     @property

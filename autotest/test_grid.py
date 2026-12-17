@@ -1429,6 +1429,11 @@ def test_unstructured_grid_without_vertices(method):
         g.neighbors(method=method)
 
 
+def test_vertex_grid_without_vertices():
+    g = VertexGrid(nlay=1, ncpl=4)
+    assert g.nvert is None
+
+
 def test_unstructured_minimal_grid_ctor(minimal_unstructured_grid_info):
     # pass in simple 2 cell minimal grid to make grid valid
     d = minimal_unstructured_grid_info
