@@ -83,6 +83,11 @@ def features_to_shapefile(features, featuretype, filename: Union[str, PathLike])
     if featuretype.lower() not in {"point", "line", "linestring", "polygon"}:
         raise ValueError(f"Unrecognized feature type: {featuretype}")
 
+    # pyshp appends to existing files, so remove them to overwrite
+    base = Path(filename).with_suffix("")
+    for ext in (".shp", ".shx", ".dbf"):
+        base.with_suffix(ext).unlink(missing_ok=True)
+
     if featuretype.lower() in {"line", "linestring"}:
         wr = shapefile.Writer(str(filename), shapeType=shapefile.POLYLINE)
         wr.field("SHAPEID", "N", 20, 0)
