@@ -628,7 +628,10 @@ class UnstructuredGrid(Grid):
             dis_props["angrot"] = self.angrot
 
             if self.is_valid:
-                dis_props["vertices"] = [[int(i) for i in v] for v in self._vertices]
+                dis_props["vertices"] = [
+                    [int(v[0])] + [float(x) for x in list(v)[1:]]
+                    for v in self._vertices
+                ]
                 cell2d = []
                 for ix, iv in enumerate(self._iverts):
                     c2d = tuple(
