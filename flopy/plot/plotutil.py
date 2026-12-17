@@ -2820,9 +2820,13 @@ def to_mp7_endpoints(
     seqn_key = "sequencenumber"
     data[seqn_key] = particles.ngroup()
 
-    # select startpoints and endpoints, sorting by sequencenumber
-    startpts = data.sort_values("t").groupby(seqn_key).head(1).sort_values(seqn_key)
-    endpts = data.sort_values("t").groupby(seqn_key).tail(1).sort_values(seqn_key)
+    # select startpoints and endpoints by travel time, which increases
+    # along a track whether it was tracked forward or backward. records
+    # with the same travel time keep their order.
+    data["travel"] = (data["t"] - data["trelease"]).abs()
+    data = data.sort_values("travel", kind="stable")
+    startpts = data.groupby(seqn_key).head(1).sort_values(seqn_key)
+    endpts = data.groupby(seqn_key).tail(1).sort_values(seqn_key)
 
     # add columns for
     pairings = [

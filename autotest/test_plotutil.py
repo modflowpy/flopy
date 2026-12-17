@@ -385,6 +385,19 @@ def test_to_mp7_endpoints(dataframe):
 
 
 @pytest.mark.parametrize("dataframe", [True, False])
+def test_to_mp7_endpoints_backward(dataframe):
+    """A backward track starts at its release, where its time is latest."""
+    total = PRT_TEST_PATHLINES.t.max()
+    pls = PRT_TEST_PATHLINES.assign(trelease=total, t=total - PRT_TEST_PATHLINES.t)
+    mp7_eps = to_mp7_endpoints(pls if dataframe else pls.to_records(index=False))
+    assert len(mp7_eps) == 1
+    start, end = pls.iloc[0], pls.iloc[-1]
+    assert np.isclose(mp7_eps.time[0], end.t)
+    assert np.allclose([mp7_eps.x0[0], mp7_eps.y0[0]], [start.x, start.y])
+    assert np.allclose([mp7_eps.x[0], mp7_eps.y[0]], [end.x, end.y])
+
+
+@pytest.mark.parametrize("dataframe", [True, False])
 def test_to_mp7_endpoints_empty(dataframe):
     mp7_eps = to_mp7_endpoints(
         pd.DataFrame.from_records([], columns=PRT_PATHLINE_DTYPE.names)
