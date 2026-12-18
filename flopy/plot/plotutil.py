@@ -2785,8 +2785,6 @@ def to_mp7_endpoints(
     np.recarray or pd.DataFrame (consistent with input type)
     """
 
-    from flopy.utils.particletrackfile import MIN_PARTICLE_TRACK_DTYPE
-
     # determine return type
     ret_type = type(data)
 
@@ -2798,14 +2796,11 @@ def to_mp7_endpoints(
     dt = data.dtypes
     if all(n in dt for n in MP7_ENDPOINT_DTYPE.names):
         return data if ret_type == pd.DataFrame else data.to_records(index=False)
-    if not (
-        all(n in dt for n in MIN_PARTICLE_TRACK_DTYPE.names)
-        or all(n in dt for n in PRT_PATHLINE_DTYPE.names)
-    ):
+    if not all(n in dt for n in PRT_PATHLINE_DTYPE.names):
         raise ValueError(
-            "Pathline data must contain the following fields: "
-            f"{MIN_PARTICLE_TRACK_DTYPE.names} for MODPATH 7, or "
-            f"{PRT_PATHLINE_DTYPE.names} for MODFLOW 6 PRT"
+            "Data must be MODPATH 7 endpoints, with fields "
+            f"{MP7_ENDPOINT_DTYPE.names}, or MODFLOW 6 PRT pathlines, "
+            f"with fields {PRT_PATHLINE_DTYPE.names}"
         )
 
     # return early if empty
@@ -2814,15 +2809,21 @@ def to_mp7_endpoints(
         return pd.DataFrame(ret) if ret_type == pd.DataFrame else ret
 
     # assign a unique particle index column incrementing an integer
-    # for each unique combination of irpt, iprp, imdl, and trelease
-    data = data.sort_values(["imdl", "iprp", "irpt", "trelease"])
+    # for each unique combination of irpt, iprp, imdl, and trelease.
+    # the sort must be stable so each particle's records keep their
+    # order, which breaks ties in travel time below.
+    data = data.sort_values(["imdl", "iprp", "irpt", "trelease"], kind="stable")
     particles = data.groupby(["imdl", "iprp", "irpt", "trelease"])
     seqn_key = "sequencenumber"
     data[seqn_key] = particles.ngroup()
 
-    # select startpoints and endpoints, sorting by sequencenumber
-    startpts = data.sort_values("t").groupby(seqn_key).head(1).sort_values(seqn_key)
-    endpts = data.sort_values("t").groupby(seqn_key).tail(1).sort_values(seqn_key)
+    # select startpoints and endpoints by travel time, which increases
+    # along a track whether it was tracked forward or backward. records
+    # with the same travel time keep their order.
+    data["travel"] = (data["t"] - data["trelease"]).abs()
+    data = data.sort_values("travel", kind="stable")
+    startpts = data.groupby(seqn_key).head(1).sort_values(seqn_key)
+    endpts = data.groupby(seqn_key).tail(1).sort_values(seqn_key)
 
     # add columns for
     pairings = [
