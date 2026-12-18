@@ -847,6 +847,7 @@ def test_unstructured_from_gridspec_duplicate_decimals(function_tmpdir):
         # the position of the first vertex repeated, but not at the end
         "5 1 5 2 3 4",
     ],
+    ids=["square_over_triangle", "extra_bottom_vertex", "first_position_twice"],
 )
 def test_unstructured_from_gridspec_not_prism(function_tmpdir, cell):
     spec_path = function_tmpdir / "not_prism.gsf"
@@ -857,7 +858,7 @@ def test_unstructured_from_gridspec_not_prism(function_tmpdir, cell):
         "1 0.5 0.5 5.0 1 8 1 2 3 4 5 6 7 8\n"
         f"2 0.5 0.5 5.0 1 {cell}\n"
     )
-    with pytest.raises(ValueError, match="Cell 1 lists some"):
+    with pytest.warns(UserWarning, match="Cell 1 lists some"):
         UnstructuredGrid.from_gridspec(spec_path)
 
 
@@ -878,7 +879,20 @@ def test_unstructured_from_gridspec_not_prism(function_tmpdir, cell):
             "0.0 0.0 0.0\n1.0 0.0 0.0\n1.0 1.0 0.0\n0.0 1.0 0.0\n",
             "12 1 2 3 4 5 6 7 8 9 10 11 12",
         ),
+        # both rings closed
+        (
+            "0.0 0.0 10.0\n1.0 0.0 10.0\n1.0 1.0 10.0\n0.0 1.0 10.0\n"
+            "0.0 0.0 0.0\n1.0 0.0 0.0\n1.0 1.0 0.0\n0.0 1.0 0.0\n",
+            "10 1 2 3 4 1 5 6 7 8 5",
+        ),
+        # two copies of corner (0, 0), 2e-11 apart across a rounding boundary
+        (
+            "4.9e-10 0.0 10.0\n1.0 0.0 10.0\n1.0 1.0 10.0\n0.0 1.0 10.0\n"
+            "5.1e-10 0.0 0.0\n1.0 0.0 0.0\n1.0 1.0 0.0\n0.0 1.0 0.0\n",
+            "8 1 2 3 4 5 6 7 8",
+        ),
     ],
+    ids=["pinched_corner", "three_rings", "both_rings_closed", "rounding_boundary"],
 )
 def test_unstructured_from_gridspec_prism_listings(function_tmpdir, vertices, cell):
     nvert = vertices.count("\n")
@@ -886,10 +900,30 @@ def test_unstructured_from_gridspec_prism_listings(function_tmpdir, vertices, ce
     spec_path.write_text(
         f"UNSTRUCTURED\n1 1 1 1\n{nvert}\n{vertices}1 0.5 0.5 5.0 1 {cell}\n"
     )
-    grid = UnstructuredGrid.from_gridspec(spec_path)
-    assert grid.get_cell_vertices(0) == [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        grid = UnstructuredGrid.from_gridspec(spec_path)
+    np.testing.assert_allclose(
+        grid.get_cell_vertices(0), [(0, 0), (1, 0), (1, 1), (0, 1)], atol=1e-9
+    )
     np.testing.assert_allclose(grid.top, [10.0])
     np.testing.assert_allclose(grid.botm, [0.0])
+
+
+def test_unstructured_from_gridspec_pinched_first_vertex(function_tmpdir):
+    # the pinched-out corner (0, 0) is the first vertex and starts the bottom
+    # ring too, so it is taken as a closing vertex and the cell warns,
+    # although the outline is right
+    spec_path = function_tmpdir / "pinched_first.gsf"
+    spec_path.write_text(
+        "UNSTRUCTURED\n1 1 1 1\n7\n"
+        "0.0 0.0 5.0\n1.0 0.0 10.0\n1.0 1.0 10.0\n0.0 1.0 10.0\n"
+        "1.0 0.0 0.0\n1.0 1.0 0.0\n0.0 1.0 0.0\n"
+        "1 0.5 0.5 5.0 1 8 1 2 3 4 1 5 6 7\n"
+    )
+    with pytest.warns(UserWarning, match="Cell 0 lists some"):
+        grid = UnstructuredGrid.from_gridspec(spec_path)
+    assert grid.iverts == [[0, 1, 2, 3]]
 
 
 @requires_pkg("shapely")

@@ -1,5 +1,6 @@
 import copy
 import os
+import warnings
 from os import PathLike
 from typing import Union
 
@@ -1401,8 +1402,8 @@ class UnstructuredGrid(Grid):
         file_path : str or PathLike
             Path to the grid specification file
         duplicate_decimals : int
-            Decimals to round x and y to before comparing the vertex
-            positions of a cell, as in ``cvfdutil.to_cvfd``. (default is 9)
+            Two vertex positions of a cell are the same if x and y each differ
+            by no more than 10**-duplicate_decimals. (default is 9)
 
         Returns
         -------
@@ -1415,17 +1416,18 @@ class UnstructuredGrid(Grid):
         top followed by the four vertices of the cell bottom. The cell
         vertices (``iverts``) of the returned grid keep the first vertex
         listed at each (x, y) position, in the order of the file, and skip
-        any later vertex at the same position. Positions are compared after
-        rounding x and y to ``duplicate_decimals`` decimals. A cell whose
-        listed vertices all have different (x, y) positions keeps all of
-        them. The first vertex listed at each position is assumed to go
-        around the cell outline in order.
+        any later vertex at the same position. Two positions are the same if
+        x and y each differ by no more than ``10**-duplicate_decimals``. A
+        cell whose listed vertices all have different (x, y) positions keeps
+        all of them. The first vertex listed at each position is assumed to
+        go around the cell outline in order; the order is not checked.
 
-        Cells are vertical prisms, so a cell must list each of its (x, y)
-        positions the same number of times, apart from a last vertex that
-        repeats the position of the first one to close the ring. A corner
-        where the cell top meets its bottom is listed at both, possibly with
-        the same vertex number. A ValueError is raised for any other cell.
+        Cells are vertical prisms, so a cell should list each of its (x, y)
+        positions the same number of times. A vertex that repeats the vertex
+        number that started a ring closes the ring and is not counted. A
+        corner where the cell top meets its bottom is listed at both,
+        possibly with the same vertex number. A warning is issued for any
+        other cell.
 
         The top and bottom of each cell are the highest and lowest elevation
         of its listed vertices. Where the layer surfaces are not flat, the
@@ -1486,26 +1488,33 @@ class UnstructuredGrid(Grid):
                 xcenters.append(xc)
                 ycenters.append(yc)
                 layers.append(lay)
-                positions = [
-                    tuple(round(c, duplicate_decimals) for c in vertices[vert][1:])
-                    for vert in verts
-                ]
+                tol = 10.0**-duplicate_decimals
                 plan = []
-                count = {}
-                for vert, xy in zip(verts, positions):
-                    if xy not in count:
-                        count[xy] = 0
+                plan_xy = []
+                count = []
+                ring_start = None
+                for vert in verts:
+                    # skip a vertex that closes the current ring
+                    if vert == ring_start:
+                        ring_start = None
+                        continue
+                    if ring_start is None:
+                        ring_start = vert
+                    x, y = vertices[vert][1:]
+                    for i, (xp, yp) in enumerate(plan_xy):
+                        if abs(x - xp) <= tol and abs(y - yp) <= tol:
+                            count[i] += 1
+                            break
+                    else:
                         plan.append(vert)
-                    count[xy] += 1
-                if len(set(count.values())) > 1:
-                    if positions[-1] == positions[0]:
-                        count[positions[0]] -= 1
-                    if len(set(count.values())) > 1:
-                        raise ValueError(
-                            f"Cell {nn} lists some (x, y) positions of its "
-                            "vertices more often than others, so it is not a "
-                            "vertical prism"
-                        )
+                        plan_xy.append((x, y))
+                        count.append(1)
+                if len(set(count)) > 1:
+                    warnings.warn(
+                        f"Cell {nn} lists some (x, y) positions of its "
+                        "vertices more often than others, so it may not be "
+                        "a vertical prism"
+                    )
                 iverts.append(plan)
                 top.append(max(elevs))
                 bot.append(min(elevs))
