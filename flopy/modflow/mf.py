@@ -266,7 +266,42 @@ class Modflow(BaseModel):
 
     @property
     def modelgrid(self):
+        """
+        The model grid.
+
+        For a model with a DISU package, an UnstructuredGrid with cell
+        vertices can be assigned to supply the plan view geometry, which the
+        DISU input does not contain. The model grid takes the cell vertices,
+        the plan view cell centers, the offsets, the rotation and the
+        coordinate reference system of the assigned grid. The cell
+        elevations, the connectivity (iac, and ja as zero-based node
+        numbers) and the length units (lenuni) are taken from the DISU
+        package, and the idomain from the BAS6 package, so without a BAS6
+        package the model grid has no idomain. No other attribute of the
+        assigned grid is kept, for example its ihc, and the assigned grid is
+        not modified.
+
+        If the grid is assigned before the DISU package is added, the DISU
+        package is used once it is added. A grid with the cells of one
+        layer is used for every layer if all layers of the DISU package have
+        that number of nodes. A ValueError is raised if the number of cells
+        of the assigned grid matches neither the number of nodes of the DISU
+        package nor its number of nodes per layer. Any other grid is used as
+        assigned.
+
+        After a change to the DISU or BAS6 package, call update_modelgrid()
+        so that the model grid is rebuilt from the packages.
+        """
         if not self._mg_resync:
+            return self._modelgrid
+
+        disu = self.get_package("disu")
+        if (
+            disu is None
+            and self.get_package("dis") is None
+            and isinstance(self._modelgrid, UnstructuredGrid)
+        ):
+            # an assigned unstructured grid waits for the DISU package
             return self._modelgrid
 
         if self.has_package("bas6"):
@@ -281,24 +316,30 @@ class Modflow(BaseModel):
             "yoff": self._modelgrid.yoffset,
             "angrot": self._modelgrid.angrot,
         }
-        if self.get_package("disu") is not None:
-            # build unstructured grid
+        if disu is not None:
+            # build unstructured grid: cell vertices and centers of the
+            # current grid, elevations and connectivity of the packages
+            geometry = {}
+            if isinstance(self._modelgrid, UnstructuredGrid):
+                self._check_unstructured_grid_nodes(self._modelgrid, disu)
+                geometry = {
+                    "vertices": self._modelgrid._vertices,
+                    "iverts": self._modelgrid._iverts,
+                    "xcenters": self._modelgrid._xc,
+                    "ycenters": self._modelgrid._yc,
+                }
             self._modelgrid = UnstructuredGrid(
-                grid_type="unstructured",
-                vertices=self._modelgrid.vertices,
-                ivert=self._modelgrid.iverts,
-                xcenters=self._modelgrid.xcenters,
-                ycenters=self._modelgrid.ycenters,
+                **geometry,
                 ncpl=self.disu.nodelay.array,
                 top=self.disu.top.array,
                 botm=self.disu.bot.array,
                 idomain=ibound,
                 lenuni=self.disu.lenuni,
                 iac=self.disu.iac.array,
-                ja=self.disu.ja.array,
+                # zero-based copy of the one-based DISU ja
+                ja=self.disu.ja.array - 1,
                 **common_kwargs,
             )
-            print("WARNING: Model grid functionality limited for unstructured grid.")
         else:
             # build structured grid
             self._modelgrid = StructuredGrid(
@@ -337,8 +378,47 @@ class Modflow(BaseModel):
 
     @modelgrid.setter
     def modelgrid(self, value):
-        self._mg_resync = False
+        """
+        Set the model grid. See the modelgrid property for unstructured grids.
+        """
+        resync = (
+            isinstance(value, UnstructuredGrid)
+            and value.is_valid
+            and self.get_package("dis") is None
+        )
+        if resync and self.get_package("disu") is not None:
+            self._check_unstructured_grid_nodes(value, self.disu)
+        self._mg_resync = resync
         self._modelgrid = value
+
+    def update_modelgrid(self):
+        """
+        Rebuild the model grid from the model packages when it is next used.
+
+        If the model has no DIS package and its grid is an UnstructuredGrid,
+        the model grid is rebuilt as described for the modelgrid property.
+        Otherwise only the coordinate reference of the grid is kept.
+        """
+        if (
+            isinstance(self._modelgrid, UnstructuredGrid)
+            and self.get_package("dis") is None
+        ):
+            self._mg_resync = True
+        else:
+            super().update_modelgrid()
+
+    @staticmethod
+    def _check_unstructured_grid_nodes(grid, disu):
+        if grid._iverts is None:
+            return
+        ncells = len(grid._iverts)
+        nodelay = disu.nodelay.array
+        if ncells != nodelay.sum() and not (nodelay == ncells).all():
+            raise ValueError(
+                f"The unstructured grid has {ncells} cells, which does not "
+                f"match the {nodelay.sum()} nodes of the DISU package "
+                f"(nodes per layer: {nodelay.tolist()})"
+            )
 
     @property
     def solver_tols(self):
@@ -444,9 +524,10 @@ class Modflow(BaseModel):
 
         """
         fn_path = os.path.join(self.model_ws, self.namefile)
+        modelgrid = str(self.modelgrid)
         f_nam = open(fn_path, "w")
         f_nam.write(f"{self.heading}\n")
-        f_nam.write(f"#{self.modelgrid!s}")
+        f_nam.write(f"#{modelgrid}")
         f_nam.write(f"; start_datetime:{self.start_datetime}\n")
         if self.version == "mf2k":
             if self.glo.unit_number[0] > 0:
