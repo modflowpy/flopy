@@ -398,6 +398,26 @@ def test_to_mp7_endpoints_backward(dataframe):
 
 
 @pytest.mark.parametrize("dataframe", [True, False])
+def test_to_mp7_endpoints_ties(dataframe):
+    """With equal travel times, the first and last records bound the track."""
+    pls = PRT_TEST_PATHLINES.assign(t=PRT_TEST_PATHLINES.trelease)
+    mp7_eps = to_mp7_endpoints(pls if dataframe else pls.to_records(index=False))
+    assert len(mp7_eps) == 1
+    start, end = pls.iloc[0], pls.iloc[-1]
+    assert np.allclose([mp7_eps.x0[0], mp7_eps.y0[0]], [start.x, start.y])
+    assert np.allclose([mp7_eps.x[0], mp7_eps.y[0]], [end.x, end.y])
+    assert mp7_eps.status[0] == end.istatus
+
+
+@pytest.mark.parametrize("dataframe", [True, False])
+def test_to_mp7_endpoints_mp7_pathlines(dataframe):
+    """MODPATH 7 pathlines can't be converted to endpoints."""
+    pls = MP7_TEST_PATHLINES
+    with pytest.raises(ValueError, match="MODFLOW 6 PRT pathlines"):
+        to_mp7_endpoints(pls if dataframe else pls.to_records(index=False))
+
+
+@pytest.mark.parametrize("dataframe", [True, False])
 def test_to_mp7_endpoints_empty(dataframe):
     mp7_eps = to_mp7_endpoints(
         pd.DataFrame.from_records([], columns=PRT_PATHLINE_DTYPE.names)
