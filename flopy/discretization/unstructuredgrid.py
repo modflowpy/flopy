@@ -1411,7 +1411,7 @@ class UnstructuredGrid(Grid):
             )
 
     @classmethod
-    def from_gridspec(cls, file_path: Union[str, PathLike]):
+    def from_gridspec(cls, file_path: Union[str, PathLike], duplicate_decimals=9):
         """
         Create an UnstructuredGrid from a grid specification file.
 
@@ -1419,10 +1419,34 @@ class UnstructuredGrid(Grid):
         ----------
         file_path : str or PathLike
             Path to the grid specification file
+        duplicate_decimals : int
+            Two vertex positions of a cell are the same if x and y each differ
+            by no more than 10**-duplicate_decimals. (default is 9)
 
         Returns
         -------
             An UnstructuredGrid
+
+        Notes
+        -----
+        A grid specification file can list the vertices of each cell as a
+        three-dimensional element, for example the four vertices of the cell
+        top followed by the four vertices of the cell bottom. The cell
+        vertices (``iverts``) of the returned grid keep the first vertex
+        listed at each (x, y) position, in the order of the file, and skip
+        any later vertex at the same position. Two positions are the same if
+        x and y each differ by no more than ``10**-duplicate_decimals``. A
+        cell whose listed vertices all have different (x, y) positions keeps
+        all of them. The first vertex listed at each position is assumed to
+        go around the cell outline in order; the order is not checked.
+
+        Cells are assumed to be vertical prisms, so that every listed vertex
+        lies above or below a vertex of the cell outline. This is not checked.
+
+        The top and bottom of each cell are the highest and lowest elevation
+        of its listed vertices. Where the layer surfaces are not flat, the
+        elevation ranges of cells in adjacent layers can overlap, and
+        ``intersect`` with ``z`` can return the cell of the layer above.
         """
 
         with open(file_path) as file:
@@ -1479,7 +1503,18 @@ class UnstructuredGrid(Grid):
                 xcenters.append(xc)
                 ycenters.append(yc)
                 layers.append(lay)
-                iverts.append(verts)
+                tol = 10.0**-duplicate_decimals
+                plan = []
+                plan_xy = []
+                for vert in verts:
+                    x, y = vertices[vert][1:]
+                    for xp, yp in plan_xy:
+                        if abs(x - xp) <= tol and abs(y - yp) <= tol:
+                            break
+                    else:
+                        plan.append(vert)
+                        plan_xy.append((x, y))
+                iverts.append(plan)
                 top.append(max(elevs))
                 bot.append(min(elevs))
 

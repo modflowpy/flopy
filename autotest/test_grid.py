@@ -701,6 +701,238 @@ def test_structured_from_gridspec(example_data_path, spc_file):
     )
 
 
+def test_unstructured_from_gridspec_plan_vertices(example_data_path):
+    # freyberg.usg.gsf lists eight vertices per cell, top and bottom, and
+    # neighboring cells share vertex numbers (shared-vertex form)
+    spec_path = example_data_path / "freyberg_usg" / "freyberg.usg.gsf"
+    grid = UnstructuredGrid.from_gridspec(spec_path)
+    for node in range(grid.nnodes):
+        cell_vertices = grid.get_cell_vertices(node)
+        assert len(cell_vertices) == len(set(cell_vertices)) == 4
+
+
+def test_unstructured_from_gridspec_intersect(example_data_path):
+    # freyberg.usg.gsf is in the shared-vertex form
+    spec_path = example_data_path / "freyberg_usg" / "freyberg.usg.gsf"
+    grid = UnstructuredGrid.from_gridspec(spec_path)
+    for node in (0, 500, 1000):
+        x, y = grid.xcellcenters[node], grid.ycellcenters[node]
+        assert grid.intersect(x, y) == node
+
+
+def test_unstructured_from_gridspec_neighbors(example_data_path):
+    # freyberg.usg.gsf is in the shared-vertex form; node 1999 is in the
+    # second of three layers, above node 3498
+    spec_path = example_data_path / "freyberg_usg" / "freyberg.usg.gsf"
+    grid = UnstructuredGrid.from_gridspec(spec_path)
+    assert {1997, 2000, 2002} <= set(grid.neighbors(1999, method="rook"))
+    assert len(grid.get_shared_edge(1999, 2000)) == 2
+
+
+def test_unstructured_from_gridspec_vertex_rings(function_tmpdir):
+    # shared-vertex form; cell 1 lists a five-vertex ring at the top and
+    # again at the bottom, cell 2 lists a single ring, cell 3 lists a top
+    # ring and a bottom ring at different (x, y) positions, and cell 4
+    # lists a ring that repeats its first vertex at the end
+    spec_path = function_tmpdir / "rings.gsf"
+    spec_path.write_text(
+        "UNSTRUCTURED\n4 1 1 1\n20\n"
+        "0.0 0.0 10.0\n1.0 0.0 10.0\n1.0 0.5 10.0\n1.0 1.0 10.0\n0.0 1.0 10.0\n"
+        "0.0 0.0 0.0\n1.0 0.0 0.0\n1.0 0.5 0.0\n1.0 1.0 0.0\n0.0 1.0 0.0\n"
+        "2.0 0.0 5.0\n2.0 0.5 5.0\n"
+        "3.0 0.0 10.0\n4.0 0.0 10.0\n4.0 1.0 10.0\n3.0 1.0 10.0\n"
+        "3.5 0.0 0.0\n4.5 0.0 0.0\n4.5 1.0 0.0\n3.5 1.0 0.0\n"
+        "1 0.5 0.5 5.0 1 10 1 2 3 4 5 6 7 8 9 10\n"
+        "2 1.5 0.25 7.5 1 4 2 11 12 3\n"
+        "3 3.75 0.5 5.0 1 8 13 14 15 16 17 18 19 20\n"
+        "4 3.5 0.5 10.0 1 5 13 14 15 16 13\n"
+    )
+    grid = UnstructuredGrid.from_gridspec(spec_path)
+    assert grid.get_cell_vertices(0) == [
+        (0.0, 0.0),
+        (1.0, 0.0),
+        (1.0, 0.5),
+        (1.0, 1.0),
+        (0.0, 1.0),
+    ]
+    assert grid.get_cell_vertices(1) == [(1.0, 0.0), (2.0, 0.0), (2.0, 0.5), (1.0, 0.5)]
+    assert grid.iverts[2] == list(range(12, 20))
+    assert grid.iverts[3] == [12, 13, 14, 15]
+    np.testing.assert_allclose(grid.top, [10.0, 10.0, 10.0, 10.0])
+    np.testing.assert_allclose(grid.botm, [0.0, 5.0, 0.0, 10.0])
+
+
+def test_unstructured_from_gridspec_rotated_ring(function_tmpdir):
+    # shared-vertex form; the bottom ring starts at another vertex than the
+    # top ring
+    spec_path = function_tmpdir / "rotated.gsf"
+    spec_path.write_text(
+        "UNSTRUCTURED\n1 1 1 1\n8\n"
+        "0.0 0.0 10.0\n1.0 0.0 10.0\n1.0 1.0 10.0\n0.0 1.0 10.0\n"
+        "0.0 0.0 0.0\n1.0 0.0 0.0\n1.0 1.0 0.0\n0.0 1.0 0.0\n"
+        "1 0.5 0.5 5.0 1 8 1 2 3 4 6 7 8 5\n"
+    )
+    grid = UnstructuredGrid.from_gridspec(spec_path)
+    assert grid.get_cell_vertices(0) == [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+
+
+@requires_pkg("shapely")
+def test_unstructured_from_gridspec_own_vertices(function_tmpdir):
+    # own-vertex form: each cell lists its own eight vertices, with a flat
+    # top and bottom, and no cell shares vertex numbers with another; two
+    # neighboring cells in each of two layers
+    from shapely.geometry import Polygon
+
+    corners = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+    cells = [(0.0, 10.0, 5.0), (1.0, 10.0, 5.0), (0.0, 5.0, 0.0), (1.0, 5.0, 0.0)]
+    vertex_lines = []
+    node_lines = []
+    for node, (xoff, ztop, zbot) in enumerate(cells):
+        for z in (ztop, zbot):
+            vertex_lines += [f"{x + xoff} {y} {z}" for x, y in corners]
+        ivert = " ".join(str(8 * node + i + 1) for i in range(8))
+        layer = node // 2 + 1
+        zc = (ztop + zbot) / 2
+        node_lines.append(f"{node + 1} {xoff + 0.5} 0.5 {zc} {layer} 8 {ivert}")
+    spec_path = function_tmpdir / "own.gsf"
+    spec_path.write_text(
+        f"UNSTRUCTURED\n4 2 1 1\n{len(vertex_lines)}\n"
+        + "\n".join(vertex_lines + node_lines)
+        + "\n"
+    )
+    grid = UnstructuredGrid.from_gridspec(spec_path)
+    for node, (xoff, _, _) in enumerate(cells):
+        cell_vertices = grid.get_cell_vertices(node)
+        assert cell_vertices == [(x + xoff, y) for x, y in corners]
+        assert Polygon(cell_vertices).is_valid
+    assert grid.intersect(0.5, 0.5) == 0
+    assert grid.intersect(1.5, 0.5) == 1
+    assert grid.intersect(0.5, 0.5, z=2.5) == 2
+    assert grid.intersect(1.5, 0.5, z=2.5) == 3
+
+
+def test_unstructured_from_gridspec_near_duplicate_positions(function_tmpdir):
+    # the bottom ring of cell 1, and one bottom vertex of cell 2, are 1e-12
+    # away from the top ring; positions are rounded to 9 decimals
+    spec_path = function_tmpdir / "near.gsf"
+    spec_path.write_text(
+        "UNSTRUCTURED\n2 1 1 1\n12\n"
+        "0.0 0.0 10.0\n1.0 0.0 10.0\n1.0 1.0 10.0\n0.0 1.0 10.0\n"
+        "1e-12 0.0 0.0\n1.000000000001 0.0 0.0\n"
+        "1.000000000001 1.0 0.0\n1e-12 1.0 0.0\n"
+        "0.0 0.0 0.0\n1.000000000001 0.0 0.0\n1.0 1.0 0.0\n0.0 1.0 0.0\n"
+        "1 0.5 0.5 5.0 1 8 1 2 3 4 5 6 7 8\n"
+        "2 0.5 0.5 5.0 1 8 1 2 3 4 9 10 11 12\n"
+    )
+    grid = UnstructuredGrid.from_gridspec(spec_path)
+    assert grid.iverts == [[0, 1, 2, 3], [0, 1, 2, 3]]
+
+
+def test_unstructured_from_gridspec_duplicate_decimals(function_tmpdir):
+    # the bottom ring is 1e-12 away from the top ring
+    spec_path = function_tmpdir / "shifted.gsf"
+    spec_path.write_text(
+        "UNSTRUCTURED\n1 1 1 1\n8\n"
+        "0.0 0.0 10.0\n1.0 0.0 10.0\n1.0 1.0 10.0\n0.0 1.0 10.0\n"
+        "1e-12 0.0 0.0\n1.000000000001 0.0 0.0\n"
+        "1.000000000001 1.0 0.0\n1e-12 1.0 0.0\n"
+        "1 0.5 0.5 5.0 1 8 1 2 3 4 5 6 7 8\n"
+    )
+    grid = UnstructuredGrid.from_gridspec(spec_path)
+    assert grid.iverts == [[0, 1, 2, 3]]
+    grid = UnstructuredGrid.from_gridspec(spec_path, duplicate_decimals=15)
+    assert grid.iverts == [list(range(8))]
+
+
+@pytest.mark.parametrize(
+    "cell",
+    [
+        # top square, bottom triangle: (1, 1) has no bottom vertex
+        "7 1 2 3 4 5 6 8",
+        # a bottom vertex listed twice
+        "9 1 2 3 4 5 6 7 8 6",
+        # the position of the first vertex repeated, but not at the end
+        "5 1 5 2 3 4",
+    ],
+    ids=["square_over_triangle", "extra_bottom_vertex", "first_position_twice"],
+)
+def test_unstructured_from_gridspec_not_prism(function_tmpdir, cell):
+    # cells that are not vertical prisms are read without a check or a warning
+    spec_path = function_tmpdir / "not_prism.gsf"
+    spec_path.write_text(
+        "UNSTRUCTURED\n2 1 1 1\n8\n"
+        "0.0 0.0 10.0\n1.0 0.0 10.0\n1.0 1.0 10.0\n0.0 1.0 10.0\n"
+        "0.0 0.0 0.0\n1.0 0.0 0.0\n1.0 1.0 0.0\n0.0 1.0 0.0\n"
+        "1 0.5 0.5 5.0 1 8 1 2 3 4 5 6 7 8\n"
+        f"2 0.5 0.5 5.0 1 {cell}\n"
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        grid = UnstructuredGrid.from_gridspec(spec_path)
+    assert grid.iverts == [[0, 1, 2, 3], [0, 1, 2, 3]]
+
+
+@pytest.mark.parametrize(
+    "vertices, cell",
+    [
+        # pinched-out corner (1, 1), listed at the top and at the bottom with
+        # the same vertex number
+        (
+            "0.0 0.0 10.0\n1.0 0.0 10.0\n1.0 1.0 0.0\n0.0 1.0 10.0\n"
+            "0.0 0.0 0.0\n1.0 0.0 0.0\n0.0 1.0 0.0\n",
+            "8 1 2 3 4 5 6 3 7",
+        ),
+        # pinched-out corner (0, 0) is the first vertex and starts the bottom
+        # ring too
+        (
+            "0.0 0.0 5.0\n1.0 0.0 10.0\n1.0 1.0 10.0\n0.0 1.0 10.0\n"
+            "1.0 0.0 0.0\n1.0 1.0 0.0\n0.0 1.0 0.0\n",
+            "8 1 2 3 4 1 5 6 7",
+        ),
+        # three rings at the same positions
+        (
+            "0.0 0.0 10.0\n1.0 0.0 10.0\n1.0 1.0 10.0\n0.0 1.0 10.0\n"
+            "0.0 0.0 5.0\n1.0 0.0 5.0\n1.0 1.0 5.0\n0.0 1.0 5.0\n"
+            "0.0 0.0 0.0\n1.0 0.0 0.0\n1.0 1.0 0.0\n0.0 1.0 0.0\n",
+            "12 1 2 3 4 5 6 7 8 9 10 11 12",
+        ),
+        # both rings closed
+        (
+            "0.0 0.0 10.0\n1.0 0.0 10.0\n1.0 1.0 10.0\n0.0 1.0 10.0\n"
+            "0.0 0.0 0.0\n1.0 0.0 0.0\n1.0 1.0 0.0\n0.0 1.0 0.0\n",
+            "10 1 2 3 4 1 5 6 7 8 5",
+        ),
+        # two copies of corner (0, 0), 2e-11 apart across a rounding boundary
+        (
+            "4.9e-10 0.0 10.0\n1.0 0.0 10.0\n1.0 1.0 10.0\n0.0 1.0 10.0\n"
+            "5.1e-10 0.0 0.0\n1.0 0.0 0.0\n1.0 1.0 0.0\n0.0 1.0 0.0\n",
+            "8 1 2 3 4 5 6 7 8",
+        ),
+    ],
+    ids=[
+        "pinched_corner",
+        "pinched_first_vertex",
+        "three_rings",
+        "both_rings_closed",
+        "rounding_boundary",
+    ],
+)
+def test_unstructured_from_gridspec_prism_listings(function_tmpdir, vertices, cell):
+    nvert = vertices.count("\n")
+    spec_path = function_tmpdir / "prism.gsf"
+    spec_path.write_text(
+        f"UNSTRUCTURED\n1 1 1 1\n{nvert}\n{vertices}1 0.5 0.5 5.0 1 {cell}\n"
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        grid = UnstructuredGrid.from_gridspec(spec_path)
+    np.testing.assert_allclose(
+        grid.get_cell_vertices(0), [(0, 0), (1, 0), (1, 1), (0, 1)], atol=1e-9
+    )
+    np.testing.assert_allclose(grid.top, [10.0])
+    np.testing.assert_allclose(grid.botm, [0.0])
+
+
 @requires_pkg("shapely")
 def test_unstructured_from_argus_mesh(example_data_path):
     datapth = example_data_path / "unstructured"
