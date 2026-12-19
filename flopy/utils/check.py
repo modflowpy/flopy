@@ -99,7 +99,7 @@ class check:
         f: Union[str, PathLike, None] = None,
         verbose=True,
         level=1,
-        property_threshold_values={},
+        property_threshold_values=None,
     ):
         # allow for instantiation with model or package
         # if isinstance(package, BaseModel): didn't work
@@ -117,7 +117,9 @@ class check:
         self.verbose = verbose
         self.level = level
         self.passed = []
-        self.property_threshold_values.update(property_threshold_values)
+        self.property_threshold_values = self.property_threshold_values.copy()
+        if property_threshold_values is not None:
+            self.property_threshold_values.update(property_threshold_values)
 
         self.summary_array = self._get_summary_array()
 
@@ -343,14 +345,14 @@ class check:
         inds_col = self._get_cell_inds_names()
         inds = stress_period_data[criteria]
         a = self._get_cellid_cols(inds, inds_col)
-        inds = a.view(int)
+        inds = a.astype(int)
         inds = inds.reshape(stress_period_data[criteria].shape + (-1,))
 
         if col is not None:
             v = stress_period_data[criteria][col]
         else:
             v = np.zeros(len(stress_period_data[criteria]))
-        pn = [self.package.name] * len(v)
+        pn = [self.package.name[0]] * len(v)
         en = [error_name] * len(v)
         tp = [error_type] * len(v)
         return self._get_summary_array(np.column_stack([tp, pn, inds, v, en]))
@@ -389,16 +391,16 @@ class check:
 
         mg = self.model.modelgrid
         if mg.grid_type == "structured" and len(inds) == 3:
-            k = inds[0] < mg.nlay
-            i = inds[1] < mg.nrow
-            j = inds[2] < mg.ncol
+            k = (inds[0] >= 0) & (inds[0] < mg.nlay)
+            i = (inds[1] >= 0) & (inds[1] < mg.nrow)
+            j = (inds[2] >= 0) & (inds[2] < mg.ncol)
             return k & i & j
         elif mg.grid_type == "vertex" and len(inds) == 2:
-            lay = inds[0] < mg.nlay
-            cpl = inds[1] < mg.ncpl
+            lay = (inds[0] >= 0) & (inds[0] < mg.nlay)
+            cpl = (inds[1] >= 0) & (inds[1] < mg.ncpl)
             return lay & cpl
         elif mg.grid_type == "unstructured" and len(inds) == 1:
-            return inds[0] < mg.nnodes
+            return (inds[0] >= 0) & (inds[0] < mg.nnodes)
         else:
             return np.zeros(inds[0].shape, dtype=bool)
 
@@ -488,7 +490,7 @@ class check:
         if np.any(criteria):
             inds = np.asarray(criteria).nonzero()
             v = a[inds]  # works with structured or unstructured
-            pn = [self.package.name] * len(v)
+            pn = [self.package.name[0]] * len(v)
             en = [error_name] * len(v)
             tp = [error_type] * len(v)
             indsT = np.transpose(inds)
@@ -600,7 +602,7 @@ class check:
         return True
 
     def _get_cell_inds(self, spd):
-        return (spd.k, spd.i, spd.j) if self.structured else (spd.node)
+        return (spd.k, spd.i, spd.j) if self.structured else (spd.node,)
 
     def _get_cell_inds_names(self):
         return ["k", "i", "j"] if self.structured else ["node"]
@@ -686,6 +688,7 @@ class check:
                     )
                     for n in neighbors
                 ]
+                arr_neighbors = np.asarray(arr_neighbors)
                 arr_neighbors = np.where(arr_neighbors == -1e9, np.nan, arr_neighbors)
                 neighbors = arr_neighbors.T
             else:
@@ -778,7 +781,7 @@ class mf6check(check):
         f=None,
         verbose=True,
         level=1,
-        property_threshold_values={},
+        property_threshold_values=None,
     ):
         warn(
             "The MF6 check mechanism is deprecated pending reimplementation "
@@ -805,9 +808,7 @@ class mf6check(check):
             return None
 
         for item in zip(*cellid):
-            hnames += (
-                np.ndarray(shape=(len(item),), buffer=np.array(item), dtype=np.int32),
-            )
+            hnames += (np.asarray(item, dtype=np.int32),)
         return hnames
 
     def _get_dtype(self):
