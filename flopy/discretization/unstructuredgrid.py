@@ -1465,6 +1465,7 @@ class UnstructuredGrid(Grid):
             layers = []
             top = []
             bot = []
+            not_prism = []
 
             for nn in range(nnodes):
                 line = split_line()
@@ -1510,14 +1511,20 @@ class UnstructuredGrid(Grid):
                         plan_xy.append((x, y))
                         count.append(1)
                 if len(set(count)) > 1:
-                    warnings.warn(
-                        f"Cell {nn} lists some (x, y) positions of its "
-                        "vertices more often than others, so it may not be "
-                        "a vertical prism"
-                    )
+                    not_prism.append(nn)
                 iverts.append(plan)
                 top.append(max(elevs))
                 bot.append(min(elevs))
+
+            if not_prism:
+                cells = ", ".join(str(nn) for nn in not_prism[:10])
+                if len(not_prism) > 10:
+                    cells += f" and {len(not_prism) - 10} more"
+                warnings.warn(
+                    f"Cells {cells} list some (x, y) positions of their "
+                    "vertices more often than others, so they may not be "
+                    f"vertical prisms ({len(not_prism)} in all)"
+                )
 
             _, ncpl = np.unique(layers, return_counts=True)
 

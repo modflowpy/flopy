@@ -858,7 +858,7 @@ def test_unstructured_from_gridspec_not_prism(function_tmpdir, cell):
         "1 0.5 0.5 5.0 1 8 1 2 3 4 5 6 7 8\n"
         f"2 0.5 0.5 5.0 1 {cell}\n"
     )
-    with pytest.warns(UserWarning, match="Cell 1 lists some"):
+    with pytest.warns(UserWarning, match="Cells 1 list some"):
         UnstructuredGrid.from_gridspec(spec_path)
 
 
@@ -921,9 +921,39 @@ def test_unstructured_from_gridspec_pinched_first_vertex(function_tmpdir):
         "1.0 0.0 0.0\n1.0 1.0 0.0\n0.0 1.0 0.0\n"
         "1 0.5 0.5 5.0 1 8 1 2 3 4 1 5 6 7\n"
     )
-    with pytest.warns(UserWarning, match="Cell 0 lists some"):
+    with pytest.warns(UserWarning, match="Cells 0 list some"):
         grid = UnstructuredGrid.from_gridspec(spec_path)
     assert grid.iverts == [[0, 1, 2, 3]]
+
+
+@pytest.mark.parametrize(
+    "n, cells",
+    [
+        (1, "Cells 1 "),
+        (3, "Cells 1, 2, 3 "),
+        (12, "Cells 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 2 more "),
+    ],
+    ids=["one", "three", "twelve"],
+)
+def test_unstructured_from_gridspec_warn_once(function_tmpdir, n, cells):
+    # cell 0 is a prism; cells 1 to n have a square top and a triangle bottom
+    lines = ["1 0.5 0.5 5.0 1 8 1 2 3 4 5 6 7 8\n"]
+    lines += [f"{i + 1} 0.5 0.5 5.0 1 7 1 2 3 4 5 6 8\n" for i in range(1, n + 1)]
+    spec_path = function_tmpdir / "warn_once.gsf"
+    spec_path.write_text(
+        f"UNSTRUCTURED\n{n + 1} 1 1 1\n8\n"
+        "0.0 0.0 10.0\n1.0 0.0 10.0\n1.0 1.0 10.0\n0.0 1.0 10.0\n"
+        "0.0 0.0 0.0\n1.0 0.0 0.0\n1.0 1.0 0.0\n0.0 1.0 0.0\n" + "".join(lines)
+    )
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always")
+        grid = UnstructuredGrid.from_gridspec(spec_path)
+    messages = [str(w.message) for w in record if issubclass(w.category, UserWarning)]
+    assert messages == [
+        f"{cells}list some (x, y) positions of their vertices more often than "
+        f"others, so they may not be vertical prisms ({n} in all)"
+    ]
+    assert grid.iverts == [[0, 1, 2, 3]] * (n + 1)
 
 
 @requires_pkg("shapely")
