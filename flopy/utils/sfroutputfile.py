@@ -183,7 +183,9 @@ class SfrFile:
         self.nstrm = self.get_nstrm(df)
         dftimes = []
         times = self.get_times()
-        newper = df.segment.diff().fillna(0).values < 0
+        seg_diff = df.segment.diff()
+        rch_diff = df.reach.diff()
+        newper = ((seg_diff < 0) | ((seg_diff == 0) & (rch_diff <= 0))).to_numpy()
         kstpkper = times.pop(0)
         for per in newper:
             if per:

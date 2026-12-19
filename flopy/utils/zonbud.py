@@ -644,8 +644,10 @@ class ZoneBudget:
                     (q < 0) & ((ich[k, i, j] != 1) | (ich[k, i, jl] != 1))
                 ).nonzero()
                 fzi, tzi, f = sum_flux_tuples(nzl[idx], nz[idx], q[idx])
+                mask = tzi != 0
+                fzi, tzi, f = fzi[mask], tzi[mask], f[mask]
                 fz = ["FROM_CONSTANT_HEAD"] * len(fzi)
-                tz = [self._zonenamedict[z] for z in tzi[tzi != 0]]
+                tz = [self._zonenamedict[z] for z in tzi]
                 self._update_budget_fromssst(fz, tz, np.abs(f), kstpkper, totim)
 
                 k, i, j = np.asarray(ich == 1).nonzero()
@@ -2313,9 +2315,7 @@ def _get_budget(recarray, zonenamedict, names=None, zones=None, net=False):
     select_fields = standard_fields + list(zonenamedict.values())
     select_records = np.asarray(recarray["name"] == recarray["name"]).nonzero()
     if zones is not None:
-        for idx, z in enumerate(zones):
-            if isinstance(z, int):
-                zones[idx] = zonenamedict[z]
+        zones = [zonenamedict[z] if isinstance(z, int) else z for z in zones]
         select_fields = standard_fields + zones
 
     if names is not None:
@@ -2428,15 +2428,26 @@ def _compute_net_budget(recarray, zonenamedict):
     select_records_out = np.isin(recarray["name"], outnames)
     in_budget = recarray[select_fields][select_records_in]
     out_budget = recarray[select_fields][select_records_out]
-    net_budget = in_budget.copy()
-    for f in [n for n in zonenamedict.values() if n in select_fields]:
-        net_budget[f] = np.array(list(in_budget[f])) - np.array(list(out_budget[f]))
-    newnames = []
-    for n in net_budget["name"]:
+
+    def _base_name(n):
         if n.endswith("_IN") or n.endswith("_OUT"):
-            newnames.append("_".join(n.split("_")[:-1]))
-        else:
-            newnames.append("_".join(n.split("_")[1:]))
+            return "_".join(n.split("_")[:-1])
+        return "_".join(n.split("_")[1:])
+
+    out_idx = {
+        (row["time_step"], row["stress_period"], _base_name(row["name"])): i
+        for i, row in enumerate(out_budget)
+    }
+    net_budget = in_budget.copy()
+    zone_fields = [n for n in zonenamedict.values() if n in select_fields]
+    newnames = []
+    for i, row in enumerate(in_budget):
+        bname = _base_name(row["name"])
+        newnames.append(bname)
+        j = out_idx.get((row["time_step"], row["stress_period"], bname))
+        if j is not None:
+            for f in zone_fields:
+                net_budget[f][i] = row[f] - out_budget[f][j]
     net_budget["name"] = newnames
     return net_budget
 
@@ -2747,7 +2758,7 @@ def _zb_dict_to_recarray(data, aliases=None):
             tzones = allzones[strt:end]
             # check zone numbering matches header numbering, if not re-order
             if tzones != zones:
-                idx = [zones.index(z) for z in tzones]
+                idx = [tzones.index(z) for z in zones]
                 tmp = [tmp[i] for i in idx]
 
             array.append(tuple(rec + tmp))
@@ -2885,17 +2896,16 @@ def _volumetric_flux(recarray, modeltime, extrapolate_kper=False):
         totim = modeltime.totim
         for ix, nstp in enumerate(modeltime.nstp):
             for stp in range(nstp):
+                step_totim = totim[n]
+                step_len = step_totim if n == 0 else step_totim - totim[n - 1]
+                n += 1
                 idx = np.asarray(
                     (recarray["kper"] == ix) & (recarray["kstp"] == stp)
                 ).nonzero()
                 if len(idx[0]) == 0:
                     continue
-                elif n == 0:
-                    tslen[stp, ix] = totim[n]
-                else:
-                    tslen[stp, ix] = totim[n] - totim[n - 1]
-                dtotim[stp, ix] = totim[n]
-                n += 1
+                tslen[stp, ix] = step_len
+                dtotim[stp, ix] = step_totim
 
         ltslen = [tslen[rec["kstp"], rec["kper"]] for rec in recarray]
         if len(np.unique(recarray["totim"])) == 1:
