@@ -1,6 +1,5 @@
 import copy
 import os
-import warnings
 from os import PathLike
 from typing import Union
 
@@ -1422,12 +1421,8 @@ class UnstructuredGrid(Grid):
         all of them. The first vertex listed at each position is assumed to
         go around the cell outline in order; the order is not checked.
 
-        Cells are vertical prisms, so a cell should list each of its (x, y)
-        positions the same number of times. A vertex that repeats the vertex
-        number that started a ring closes the ring and is not counted. A
-        corner where the cell top meets its bottom is listed at both,
-        possibly with the same vertex number. A warning is issued for any
-        other cell.
+        Cells are assumed to be vertical prisms, so that every listed vertex
+        lies above or below a vertex of the cell outline. This is not checked.
 
         The top and bottom of each cell are the highest and lowest elevation
         of its listed vertices. Where the layer surfaces are not flat, the
@@ -1465,7 +1460,6 @@ class UnstructuredGrid(Grid):
             layers = []
             top = []
             bot = []
-            not_prism = []
 
             for nn in range(nnodes):
                 line = split_line()
@@ -1492,39 +1486,17 @@ class UnstructuredGrid(Grid):
                 tol = 10.0**-duplicate_decimals
                 plan = []
                 plan_xy = []
-                count = []
-                ring_start = None
                 for vert in verts:
-                    # skip a vertex that closes the current ring
-                    if vert == ring_start:
-                        ring_start = None
-                        continue
-                    if ring_start is None:
-                        ring_start = vert
                     x, y = vertices[vert][1:]
-                    for i, (xp, yp) in enumerate(plan_xy):
+                    for xp, yp in plan_xy:
                         if abs(x - xp) <= tol and abs(y - yp) <= tol:
-                            count[i] += 1
                             break
                     else:
                         plan.append(vert)
                         plan_xy.append((x, y))
-                        count.append(1)
-                if len(set(count)) > 1:
-                    not_prism.append(nn)
                 iverts.append(plan)
                 top.append(max(elevs))
                 bot.append(min(elevs))
-
-            if not_prism:
-                cells = ", ".join(str(nn) for nn in not_prism[:10])
-                if len(not_prism) > 10:
-                    cells += f" and {len(not_prism) - 10} more"
-                warnings.warn(
-                    f"Cells {cells} list some (x, y) positions of their "
-                    "vertices more often than others, so they may not be "
-                    f"vertical prisms ({len(not_prism)} in all)"
-                )
 
             _, ncpl = np.unique(layers, return_counts=True)
 
