@@ -8,6 +8,7 @@ from matplotlib import pyplot as plt
 from modflow_devtools.markers import requires_exe
 
 from autotest.conftest import get_example_data_path
+from flopy.discretization import StructuredGrid, UnstructuredGrid
 from flopy.mfusg import (
     MfUsg,
     MfUsgBas,
@@ -18,11 +19,13 @@ from flopy.mfusg import (
     MfUsgWel,
 )
 from flopy.modflow import (
+    Modflow,
     #    ModflowBas,
     ModflowDis,
     ModflowDrn,
     ModflowGhb,
 )
+from flopy.plot import PlotMapView
 from flopy.utils import Util2d, Util3d
 
 
@@ -480,3 +483,300 @@ def test_free_format_npl_constructor():
 
     m2 = MfUsg()
     assert m2.free_format_npl is None
+
+
+def small_usg_grid(**kwargs):
+    # 2 x 2 cells of size 1, with elevations that differ from the DISU ones
+    vertices = [[i, float(i % 3), float(i // 3)] for i in range(9)]
+    iverts = [[0, 1, 4, 3], [1, 2, 5, 4], [3, 4, 7, 6], [4, 5, 8, 7]]
+    return UnstructuredGrid(
+        vertices,
+        iverts,
+        np.array([0.5, 1.5, 0.5, 1.5]),
+        np.array([0.5, 0.5, 1.5, 1.5]),
+        ncpl=[4],
+        top=np.full(4, 100.0),
+        botm=np.full(4, -100.0),
+        **kwargs,
+    )
+
+
+def add_small_disu(m):
+    return MfUsgDisU(
+        m,
+        nodes=4,
+        nlay=1,
+        njag=12,
+        iac=np.array([3, 3, 3, 3]),
+        ja=np.array([0, 1, 2, 1, 0, 3, 2, 0, 3, 3, 1, 2]),
+        ivc=0,
+        cl12=0.5,
+        fahl=1.0,
+        area=1.0,
+        top=np.array([10.0, 11.0, 12.0, 13.0]),
+        bot=np.array([0.0, 1.0, 2.0, 3.0]),
+    )
+
+
+def test_usg_modelgrid_assign_uses_disu_elevations(freyberg_usg_model_path):
+    m = MfUsg.load("freyberg.usg.nam", model_ws=freyberg_usg_model_path, check=False)
+    gsf = freyberg_usg_model_path / "freyberg.usg.gsf"
+    grid = UnstructuredGrid.from_gridspec(gsf)
+    m.modelgrid = grid
+
+    mg = m.modelgrid
+    assert isinstance(mg, UnstructuredGrid) and mg.is_valid
+    np.testing.assert_allclose(mg.top, m.disu.top.array)
+    np.testing.assert_allclose(mg.botm, m.disu.bot.array)
+    np.testing.assert_array_equal(mg.idomain, m.bas6.ibound.array)
+    assert mg.iverts == grid.iverts
+    np.testing.assert_allclose(mg.xcellcenters, grid.xcellcenters)
+    np.testing.assert_allclose(mg.ycellcenters, grid.ycellcenters)
+
+    # the assigned grid is not modified
+    original = UnstructuredGrid.from_gridspec(gsf)
+    np.testing.assert_array_equal(grid.top, original.top)
+    np.testing.assert_array_equal(grid.botm, original.botm)
+    assert grid.idomain is None
+
+
+def test_usg_modelgrid_update_modelgrid(freyberg_usg_model_path):
+    m = MfUsg.load("freyberg.usg.nam", model_ws=freyberg_usg_model_path, check=False)
+    grid = UnstructuredGrid.from_gridspec(freyberg_usg_model_path / "freyberg.usg.gsf")
+    m.modelgrid = grid
+    m.update_modelgrid()
+
+    mg = m.modelgrid
+    assert isinstance(mg, UnstructuredGrid) and mg.is_valid
+    assert mg.iverts == grid.iverts
+    np.testing.assert_allclose(mg.top, m.disu.top.array)
+    np.testing.assert_allclose(mg.botm, m.disu.bot.array)
+
+
+def test_usg_modelgrid_plot_after_update_modelgrid(freyberg_usg_model_path):
+    m = MfUsg.load("freyberg.usg.nam", model_ws=freyberg_usg_model_path, check=False)
+    grid = UnstructuredGrid.from_gridspec(freyberg_usg_model_path / "freyberg.usg.gsf")
+    m.modelgrid = grid
+    m.update_modelgrid()
+
+    m.disu.plot()
+    PlotMapView(model=m).plot_grid()
+    plt.close("all")
+
+
+def test_usg_modelgrid_assign_before_disu():
+    m = MfUsg()
+    grid = small_usg_grid()
+    m.modelgrid = grid
+    add_small_disu(m)
+
+    mg = m.modelgrid
+    assert mg.iverts == grid.iverts
+    np.testing.assert_allclose(mg.top, [10.0, 11.0, 12.0, 13.0])
+    np.testing.assert_allclose(mg.botm, [0.0, 1.0, 2.0, 3.0])
+
+
+def test_usg_modelgrid_nodes_mismatch():
+    vertices = [[i, float(i % 3), float(i // 3)] for i in range(6)]
+    iverts = [[0, 1, 4, 3], [1, 2, 5, 4]]
+    xc, yc = np.array([0.5, 1.5]), np.array([0.5, 0.5])
+    match = "does not match the 4 nodes of the DISU package"
+
+    # grid assigned after the DISU package
+    m = MfUsg()
+    add_small_disu(m)
+    with pytest.raises(ValueError, match=match):
+        m.modelgrid = UnstructuredGrid(vertices, iverts, xc, yc, ncpl=[2])
+
+    # grid assigned before the DISU package
+    m = MfUsg()
+    m.modelgrid = UnstructuredGrid(vertices, iverts, xc, yc, ncpl=[2])
+    add_small_disu(m)
+    with pytest.raises(ValueError, match=match):
+        m.modelgrid
+
+
+def test_usg_modelgrid_coordinates():
+    m = MfUsg()
+    add_small_disu(m)
+    grid = small_usg_grid(xoff=1000.0, yoff=2000.0, angrot=30.0, crs=26916)
+    m.modelgrid = grid
+
+    for update in (False, True):
+        if update:
+            m.update_modelgrid()
+        mg = m.modelgrid
+        np.testing.assert_allclose(mg.top, [10.0, 11.0, 12.0, 13.0])
+        assert (mg.xoffset, mg.yoffset, mg.angrot) == (1000.0, 2000.0, 30.0)
+        assert mg.epsg == grid.epsg == 26916
+        np.testing.assert_allclose(mg.xcellcenters, grid.xcellcenters)
+        np.testing.assert_allclose(mg.ycellcenters, grid.ycellcenters)
+        for xv, xv_expected in zip(mg.xvertices, grid.xvertices):
+            np.testing.assert_allclose(xv, xv_expected)
+        np.testing.assert_allclose(mg.extent, grid.extent)
+
+
+def test_usg_modelgrid_without_bas6():
+    m = MfUsg()
+    add_small_disu(m)
+    m.modelgrid = small_usg_grid()
+
+    for _ in range(2):
+        mg = m.modelgrid
+        assert mg.is_valid and mg.idomain is None
+        np.testing.assert_allclose(mg.top, [10.0, 11.0, 12.0, 13.0])
+        np.testing.assert_allclose(mg.botm, [0.0, 1.0, 2.0, 3.0])
+
+
+def test_usg_modelgrid_update_modelgrid_after_load(freyberg_usg_model_path):
+    m = MfUsg.load("freyberg.usg.nam", model_ws=freyberg_usg_model_path, check=False)
+    m.update_modelgrid()
+
+    mg = m.modelgrid
+    assert isinstance(mg, UnstructuredGrid)
+    np.testing.assert_allclose(mg.top, m.disu.top.array)
+    np.testing.assert_allclose(mg.botm, m.disu.bot.array)
+    np.testing.assert_array_equal(mg.idomain, m.bas6.ibound.array)
+
+
+def test_usg_modelgrid_ja_zero_based():
+    m = MfUsg()
+    add_small_disu(m)
+    iac = np.array([3, 3, 3, 3])
+    ja = np.array([0, 1, 2, 1, 0, 3, 2, 0, 3, 3, 1, 2])
+    m.modelgrid = small_usg_grid(iac=iac, ja=ja)
+
+    mg = m.modelgrid
+    assert (mg.ja.min(), mg.ja.max()) == (0, 3)
+    np.testing.assert_array_equal(mg.iac, iac)
+    assert (m.disu.ja.array.min(), m.disu.ja.array.max()) == (1, 4)
+
+
+def add_two_layer_disu(m):
+    # two layers of two cells each
+    return MfUsgDisU(
+        m,
+        nodes=4,
+        nlay=2,
+        njag=12,
+        nodelay=[2, 2],
+        iac=np.array([3, 3, 3, 3]),
+        ja=np.array([0, 1, 2, 1, 0, 3, 2, 3, 0, 3, 2, 1]),
+        ivc=0,
+        cl12=0.5,
+        fahl=1.0,
+        area=1.0,
+        top=np.array([10.0, 11.0, 5.0, 6.0]),
+        bot=np.array([5.0, 6.0, 0.0, 1.0]),
+    )
+
+
+def two_cell_grid(ncells=2):
+    vertices = [[i, float(i % 4), float(i // 4)] for i in range(8)]
+    iverts = [[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6]][:ncells]
+    xc = np.array([0.5, 1.5, 2.5])[:ncells]
+    yc = np.full(ncells, 0.5)
+    return UnstructuredGrid(vertices, iverts, xc, yc, ncpl=[ncells])
+
+
+def test_usg_modelgrid_cells_per_layer():
+    # a grid with the cells of one layer is used for every layer
+    m = MfUsg()
+    add_two_layer_disu(m)
+    m.modelgrid = two_cell_grid()
+
+    mg = m.modelgrid
+    assert mg.nnodes == 4
+    np.testing.assert_allclose(mg.top, [10.0, 11.0, 5.0, 6.0])
+    np.testing.assert_allclose(mg.botm, [5.0, 6.0, 0.0, 1.0])
+
+
+def test_usg_modelgrid_cells_per_layer_mismatch():
+    m = MfUsg()
+    add_two_layer_disu(m)
+    match = "has 3 cells, which does not match the 4 nodes"
+    with pytest.raises(ValueError, match=match):
+        m.modelgrid = two_cell_grid(ncells=3)
+
+
+def test_usg_modelgrid_assign_then_add_dis():
+    m = Modflow()
+    m.modelgrid = small_usg_grid()
+    ModflowDis(m, nlay=1, nrow=3, ncol=5, top=10.0, botm=0.0)
+
+    mg = m.modelgrid
+    assert isinstance(mg, StructuredGrid)
+    assert (mg.nrow, mg.ncol) == (3, 5)
+
+
+def test_usg_modelgrid_dis_change_after_assign():
+    m = Modflow()
+    dis = ModflowDis(m, nlay=1, nrow=3, ncol=5, top=10.0, botm=0.0)
+    m.modelgrid = small_usg_grid()
+    dis.top = 20.0
+
+    mg = m.modelgrid
+    assert isinstance(mg, StructuredGrid)
+    np.testing.assert_allclose(mg.top, 20.0)
+
+
+def test_usg_modelgrid_lenuni():
+    m = MfUsg()
+    disu = add_small_disu(m)
+    disu.lenuni = 1
+    m.modelgrid = small_usg_grid()
+
+    assert m.modelgrid.lenuni == disu.lenuni == 1
+
+
+def test_usg_modelgrid_assign_invalid_grid():
+    # a grid without cell vertices is used as assigned
+    m = MfUsg()
+    add_small_disu(m)
+    grid = UnstructuredGrid(
+        xcenters=np.array([0.5, 1.5, 0.5, 1.5]),
+        ycenters=np.array([0.5, 0.5, 1.5, 1.5]),
+        ncpl=[4],
+        top=np.full(4, 100.0),
+        botm=np.full(4, -100.0),
+    )
+    assert not grid.is_valid
+    m.modelgrid = grid
+
+    assert m.modelgrid is grid
+
+
+def test_usg_modelgrid_assign_with_dis():
+    # with a DIS package, an assigned unstructured grid is used as assigned
+    m = Modflow()
+    ModflowDis(m, nlay=1, nrow=3, ncol=5, top=10.0, botm=0.0)
+    grid = small_usg_grid()
+    m.modelgrid = grid
+
+    assert m.modelgrid is grid
+
+
+def test_usg_modelgrid_update_modelgrid_with_bas6():
+    m = MfUsg()
+    add_small_disu(m)
+    MfUsgBas(m, ibound=1, strt=5.0)
+    m.modelgrid = small_usg_grid()
+    np.testing.assert_allclose(m.modelgrid.top, [10.0, 11.0, 12.0, 13.0])
+
+    m.disu.top = np.array([20.0, 21.0, 22.0, 23.0])
+    m.update_modelgrid()
+    np.testing.assert_allclose(m.modelgrid.top, [20.0, 21.0, 22.0, 23.0])
+
+    m.bas6.ibound = np.array([1, 0, 1, 1])
+    m.update_modelgrid()
+    np.testing.assert_array_equal(np.ravel(m.modelgrid.idomain), [1, 0, 1, 1])
+
+
+def test_usg_modelgrid_nodes_mismatch_write(function_tmpdir):
+    # the grid is checked before the name file is created
+    m = MfUsg(modelname="usg", model_ws=function_tmpdir)
+    m.modelgrid = two_cell_grid()
+    add_small_disu(m)
+    with pytest.raises(ValueError, match="does not match the 4 nodes"):
+        m.write_input()
+    assert not (function_tmpdir / "usg.nam").exists()
