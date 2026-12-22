@@ -411,7 +411,8 @@ class NetCdf:
             except:
                 mask = None
             new_data = np.zeros_like(data)
-            new_data[mask] = FILLVALUE
+            if mask is not None:
+                new_data[mask] = FILLVALUE
             new_var = new_net.create_variable(
                 vname, other.var_attr_dict[vname], var.dtype, dimensions=var.dimensions
             )
@@ -481,7 +482,7 @@ class NetCdf:
             "can't call difference() if nc hasn't been populated"
         )
 
-        netCDF4 = import_optional_dependency("netCFD4")
+        netCDF4 = import_optional_dependency("netCDF4")
 
         if isinstance(other, str):
             assert os.path.exists(other), f"filename 'other' not found:{other}"
@@ -540,14 +541,14 @@ class NetCdf:
                 s_data = np.array(s_data)
                 s_data[s_mask] = 0.0
             else:
-                np.nan_to_num(s_data)
+                s_data = np.nan_to_num(s_data)
 
             if isinstance(o_data, np.ma.MaskedArray):
                 o_mask = o_data.mask
                 o_data = np.array(o_data)
                 o_data[o_mask] = 0.0
             else:
-                np.nan_to_num(o_data)
+                o_data = np.nan_to_num(o_data)
 
             # difference with self
             if minuend.lower() == "self":
@@ -560,7 +561,7 @@ class NetCdf:
                 raise Exception(mess)
 
             # check for non-zero diffs
-            if onlydiff and d_data.sum() == 0.0:
+            if onlydiff and np.all(d_data == 0.0):
                 self.logger.warn(f"var {vname} has zero differences, skipping...")
                 continue
 
@@ -593,6 +594,7 @@ class NetCdf:
             var[:] = d_data
             self.log(f"processing variable {vname}")
         new_net.nc.sync()
+        return new_net
 
     def write(self):
         """write the nc object to disk"""
