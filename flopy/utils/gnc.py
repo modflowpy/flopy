@@ -283,6 +283,9 @@ def get_gnc(
 
     nnodes = modelgrid.nnodes
     xc, yc = _node_centers(modelgrid)
+    if modelgrid.angrot:
+        # Horizontal faces and transverse offsets are defined in model axes.
+        xc, yc = modelgrid.get_local_coords(xc, yc)
 
     # a larger size is a coarser cell
     if level is None:
