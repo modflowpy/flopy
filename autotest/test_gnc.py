@@ -152,6 +152,23 @@ def test_get_gnc_synthetic(use_level):
     )
 
 
+@pytest.mark.parametrize("use_level", [True, False])
+def test_get_gnc_rotated_grid(use_level):
+    grid, level = synthetic_grid()
+    levels = level if use_level else None
+    expected = get_gnc(grid, level=levels)
+    grid.set_coord_info(xoff=500000, yoff=4600000, angrot=30)
+    actual = get_gnc(grid, level=levels)
+
+    assert actual.shape == expected.shape
+    assert actual.dtype == expected.dtype
+    for name in expected.dtype.names:
+        if name.startswith("alpha"):
+            np.testing.assert_allclose(actual[name], expected[name], atol=1e-10)
+        else:
+            np.testing.assert_array_equal(actual[name], expected[name])
+
+
 def factor_totals(gnc):
     """Total contributing factor of each cell, keyed by ghost node"""
     numalphaj = get_numalphaj(gnc)
