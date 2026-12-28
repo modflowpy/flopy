@@ -141,6 +141,17 @@ def test_get_datetime_from_kper_kstp(kperkstp, dt0):
     assert np.abs(td.seconds) <= 2, "Datetime calculation incorrect for get_datetime()"
 
 
+def test_get_datetime_years():
+    mt = ModelTime([1.5, 1.0], [1, 2], time_units="years", start_datetime="2020-01-01")
+
+    assert mt.get_datetime(0) == datetime.datetime(2021, 7, 2, 12)
+    assert mt.datetimes == [
+        datetime.datetime(2021, 7, 2, 12),
+        datetime.datetime(2022, 1, 1),
+        datetime.datetime(2022, 7, 2, 12),
+    ]
+
+
 def test_init_with_scalars():
     perlen = 1.0
     nstp = 4
