@@ -284,7 +284,7 @@ class ModelTime:
         for ps, totim in self._totim_dict.items():
             if self.time_units == "years":
                 ndays = 365
-                years = np.floor(totim)
+                years = int(np.floor(totim))
                 year = self.start_datetime.year + years
                 if self.start_datetime.month > 2:
                     isleap = calendar.isleap(year + 1)
